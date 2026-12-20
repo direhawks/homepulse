@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>HomePulse · Interaktiv demo</title>
+<style>
+:root{color-scheme:dark;--bg:#0e1217;--card:#1b2129;--line:#343f4c;--fg:#eef3f8;--muted:#a1afbf;--blue:#8cccff;--green:#97dbb9;--gold:#edbd78;font:14px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;background:var(--bg);color:var(--fg)}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 38% 16%,#20293365,transparent 65%)}
+[hidden]{display:none!important}
+ha-icon{display:inline-flex;vertical-align:middle;flex-shrink:0;width:var(--mdc-icon-size,19px);height:var(--mdc-icon-size,19px)}
+button,input,textarea,select{font:inherit;color:inherit;min-width:0;margin:0}
+button,select{cursor:pointer;min-height:36px;border-radius:9px;border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;gap:7px;background:#222b35;font-size:13px;font-weight:550;padding:6px 12px}
+button:disabled{opacity:.42;cursor:default}
+button:not(:disabled):hover{background:#2c3846}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+button.primary{color:#101e29;background:#97d0fb;border-color:transparent}
+button.primary:hover{background:#b3dfff}
+button.plain{border-color:transparent;background:transparent;color:var(--muted)}
+header{border-bottom:1px solid #303a45;background:#11161ce6}
+.bar,.workspace{width:min(964px,100%);margin:auto;padding-inline:20px}
+.bar{min-height:68px;display:flex;align-items:center;gap:12px}
+.brand{font-size:21px;letter-spacing:-.7px;font-weight:690;display:flex;align-items:center;gap:9px}
+.brand ha-icon{color:var(--blue);--mdc-icon-size:29px}
+.demo{letter-spacing:1.55px;font-weight:600;font-size:10px;background:#243342;color:var(--blue);padding:3px 7px;border-radius:5px}
+.bar .right{margin-left:auto;display:flex;align-items:center;gap:12px}
+.local{font-size:12px;display:flex;align-items:center;gap:7px;color:var(--muted)}
+.local:before{content:'';border-radius:50%;height:7px;width:7px;background:var(--green)}
+.workspace{display:grid;grid-template-columns:minmax(0,492px) minmax(338px,1fr);align-items:start;gap:24px;padding-top:22px;padding-bottom:30px}
+body.wide :is(.workspace,.bar){width:min(1200px,100%)}
+body.wide .workspace{grid-template-columns:minmax(0,736px) minmax(338px,1fr)}
+.preview,.sidebar,.stack{min-width:0}
+.preview{display:flex;flex-direction:column;align-items:center;gap:13px}
+.toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:42px}
+.toolbar select{background:#171f28}
+#dimensions{color:var(--muted);font-size:12px}
+#viewport{min-width:0;width:100%;max-width:492px}
+#viewport.phone{max-width:355px}
+#viewport.tablet{max-width:440px}
+#viewport.narrow{max-width:288px}
+#sample{display:none}
+@media(max-width:785px){#sample{display:block;position:sticky;top:51px;z-index:2;background:#11161c;padding:6px;border-radius:12px;box-shadow:0 6px 12px #0004;margin-bottom:8px;max-height:180px;overflow:auto}}
+#viewport.wide{max-width:736px}
+.sidebar{display:grid;gap:13px;position:sticky;top:10px}
+.nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#131920;border:1px solid var(--line);padding:3px;border-radius:12px;gap:3px}
+.nav button{border:0;background:transparent;color:var(--muted);min-height:34px;padding:4px 7px}
+.nav button[aria-pressed=true]{background:#2c3d4d;color:#b1dbff}
+.panel{padding:20px;border:1px solid var(--line);background:var(--card);border-radius:18px}
+h1,h2,h3,p{margin:0}
+h1,h2{font-weight:620;font-size:18px;line-height:1.35;letter-spacing:-.35px}
+h3{font-size:13px;font-weight:600}
+p{color:var(--muted);font-size:13px;line-height:1.6;margin-top:6px}
+small{font-size:12px;color:var(--muted)}
+.line{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.scenes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:17px 0}
+.scenes button{min-height:66px;display:grid;justify-items:center;gap:3px;background:#141a21;padding:9px 2px}
+.scenes button[aria-pressed=true]{border-color:#9c7949;background:#342d24;color:var(--gold)}
+.scenes ha-icon{--mdc-icon-size:23px}
+.scenes button:hover{background:#272e36}
+.row{display:flex;align-items:center;gap:11px;padding:13px 0;border-top:1px solid var(--line);min-height:60px}
+.row>ha-icon{color:var(--muted);--mdc-icon-size:21px}
+.row>div{flex:1}
+.row select{max-width:48%;min-width:98px;background:#141a21;font-size:12px;padding:6px}
+#battery{display:flex;align-items:center;gap:8px;max-width:47%;justify-content:flex-end}
+input[type=range]{accent-color:var(--blue);width:100%;min-width:50px}
+output{white-space:nowrap;font-size:12px}
+#trace{margin-top:5px;display:grid;gap:3px;border-top:1px solid var(--line);padding-top:15px;overflow-wrap:anywhere}
+#last{font-size:13px;color:var(--green)}
+.tips{margin-top:12px;padding:15px 19px}
+.tips p{margin:7px 0 0}
+.tips strong{color:var(--fg);font-weight:550}
+#config-panel textarea{width:100%;height:420px;resize:vertical;font:12px/1.55 ui-monospace,Menlo,monospace;background:#0f151c;border:1px solid var(--line);padding:12px;border-radius:10px;margin:14px 0 9px;white-space:pre;tab-size:2}
+.buttons{display:flex;gap:7px;flex-wrap:wrap}
+#feedback{overflow-wrap:anywhere;font-size:12px;color:var(--green);margin-top:10px}
+#feedback.bad{color:#ffaaa7}
+#edit-panel p{margin:0 2px 10px}
+dialog{background:var(--card);color:var(--fg);border:1px solid #4b5664;border-radius:18px;padding:22px;width:min(404px,94%);box-shadow:0 16px 70px #0007;overflow-wrap:anywhere}
+dialog::backdrop{background:#070b10bb;backdrop-filter:blur(4px)}
+dialog p{margin:9px 0 17px}
+#dialog-txt{white-space:pre-line}
+#close{min-width:36px;padding:0}
+#live{position:fixed;bottom:15px;left:50%;transform:translateX(-50%);z-index:5;pointer-events:none;background:#20384a;color:#def1ff;font-size:13px;border:1px solid #4d6980;border-radius:11px;max-width:94%;width:max-content;padding:9px 14px;box-shadow:0 6px 28px #0005}
+#live:empty{display:none}
+@media(max-width:785px){
+  .workspace,body.wide .workspace{display:flex;flex-direction:column;gap:12px;max-width:650px;padding:12px}
+  .bar{padding:0 13px;gap:6px;min-height:55px}.brand{font-size:18px}.local{display:none}
+  .sidebar{display:contents}.nav{order:-2;width:100%;position:sticky;top:4px;z-index:3;box-shadow:0 6px 18px #0004}
+  .preview,#run-panel,#config-panel,#edit-panel{width:100%}.preview{gap:8px}.panel{padding:15px}
+  #edit-panel,#config-panel{order:-1}
+  #edit-panel{scroll-margin:55px}.nav button{padding-inline:3px}.toolbar{max-width:492px}.toolbar select{padding-inline:5px}
+  #viewport{scroll-margin:55px}.bar .right{gap:2px}.bar .plain{padding:5px}
+}
+@media(max-width:465px){.demo{display:none}.bar button{white-space:nowrap} .bar{padding:0 10px;gap:5px}}
+@media(max-width:390px){.bar button ha-icon{display:none}.bar button{font-size:12px;padding:5px 7px}.brand{gap:4px}.brand ha-icon{--mdc-icon-size:24px}.nav button ha-icon{display:none}.brand{font-size:18px}.row{gap:7px}}
+@media(pointer:coarse){button,select{min-height:44px}}
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <div class="brand"><ha-icon icon="mdi:home-lightning-bolt-outline"></ha-icon>HomePulse</div>
+  <span class="demo">DEMO</span>
+  <div class="right"><span class="local">Simulerede enheder</span>
+    <button class="plain" id="reset"><ha-icon icon="mdi:restore"></ha-icon>Nulstil</button>
+    <button class="primary" id="download"><ha-icon icon="mdi:download"></ha-icon>Gem YAML</button>
+  </div>
+</div></header>
+<main class="workspace">
+  <section class="preview" aria-label="Forhåndsvisning">
+    <div class="toolbar">
+      <select id="viewport-mode" aria-label="Visningsbredde">
+        <option value="masonry">Masonry</option><option value="tablet">Masonry · 440 px</option><option value="narrow">Masonry · 288 px</option><option value="phone">Mobil</option><option value="wide">Bred visning</option>
+      </select>
+      <output id="dimensions"></output>
+    </div>
+    <div id="viewport"><homepulse-card></homepulse-card></div>
+  </section>
+  <aside class="sidebar">
+    <nav class="nav" aria-label="Demotilstand">
+      <button id="run" aria-pressed="true"><ha-icon icon="mdi:gesture-tap"></ha-icon>Betjen</button>
+      <button id="edit" aria-pressed="false"><ha-icon icon="mdi:tune-variant"></ha-icon>Tilpas</button>
+      <button id="config" aria-pressed="false"><ha-icon icon="mdi:code-tags"></ha-icon>YAML</button>
+    </nav>
+    <div id="run-panel">
+      <div class="panel">
+        <h1>Prøv dit kort</h1>
+        <p>Tryk på en lampe, træk i lysstyrken, eller vælg en situation. Alle ændringer sker kun i demoen.</p>
+        <div class="scenes">
+          <button data-scene="home" aria-pressed="true"><ha-icon icon="mdi:white-balance-sunny"></ha-icon>Hverdag</button>
+          <button data-scene="evening"><ha-icon icon="mdi:weather-night"></ha-icon>Aften</button>
+          <button data-scene="away"><ha-icon icon="mdi:home-export-outline"></ha-icon>Ude</button>
+        </div>
+        <div class="row"><ha-icon icon="mdi:printer-3d"></ha-icon><div><h3>3D-printer</h3><small>Status og resttid</small></div>
+          <select id="printer" aria-label="3D-printer"><option value="off">Slukket</option><option value="idle">Klar</option><option value="printing">Printer</option><option value="paused">På pause</option></select>
+        </div>
+        <div class="row"><ha-icon icon="mdi:cctv"></ha-icon><div><h3>Kamera ved forsiden</h3><small>Personregistrering</small></div>
+          <select id="detection" aria-label="Personregistrering"><option value="on">Til</option><option value="off">Fra</option><option value="unavailable">Utilgængelig</option></select>
+        </div>
+        <div class="row"><ha-icon icon="mdi:server"></ha-icon><div><h3>Serverbatteri</h3></div>
+          <label id="battery"><input aria-label="Serverbatteri" type="range" min="0" max="100" value="100"><output>100 %</output></label>
+        </div>
+        <div class="row"><ha-icon icon="mdi:cloud-check-outline"></ha-icon><div><h3>Systemstatus</h3><small>Log, backup og ping</small></div>
+          <select id="health" aria-label="Systemstatus"><option value="ok">Alt OK</option><option value="warning">Vis fejl</option><option value="unknown">Utilgængelig</option></select>
+        </div>
+        <div id="trace" role="status"><small>Seneste handling</small><span id="last">Klar til brug</span></div>
+      </div>
+      <section class="panel tips">
+        <h3>Prøv også</h3>
+        <p><strong>Hold en enhed inde</strong> for at se fx strømforbrug eller batteriniveau.</p>
+        <p><strong>Vælg Tilpas</strong> og tryk på en knap i kortet. Skift navn, entiteter, udseende og handlinger.</p>
+      </section>
+    </div>
+    <div id="edit-panel" hidden>
+      <p>Tryk på en knap i kortet for at redigere den. Ændringer vises med det samme.</p>
+      <div id="sample" aria-hidden="true"></div>
+      <homepulse-card-editor></homepulse-card-editor>
+    </div>
+    <div id="config-panel" class="panel" hidden>
+      <h2>Kortets YAML</h2>
+      <p>Gem opsætningen, eller indsæt en tidligere HomePulse-konfiguration. Entitetsnavne kan være private.</p>
+      <textarea id="code" spellcheck="false" aria-label="Kortets YAML"></textarea>
+      <div class="buttons"><button id="apply" class="primary">Anvend</button><button id="copy">Kopiér</button><button id="read">Indlæs fil</button><button id="undo">Fortryd tekst</button></div>
+      <input id="import" type="file" accept=".yml,.yaml,.json,.txt" hidden>
+      <div id="feedback" role="status"></div>
+      <p>Kun demoens eksempeldata er tilgængelige. Ukendte entiteter vises uden målinger.</p>
+    </div>
+  </aside>
+</main>
+<dialog id="modal"><div class="line"><h2 id="dialog-title"></h2><button class="plain" id="close" aria-label="Luk"><ha-icon icon="mdi:close"></ha-icon></button></div>
+  <p id="dialog-txt"></p><div id="choices" class="buttons"></div></dialog>
+<div id="live" role="status"></div>
+<!--LICENSES-->
+<!--DEMO-->
+</body>
+</html>

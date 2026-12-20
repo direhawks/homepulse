@@ -1,0 +1,122 @@
+{
+  "config": {
+    "type": "custom:homepulse-card",
+    "title": "Hjem",
+    "language": "da",
+    "theme": "dark",
+    "width": "auto",
+    "height": "auto",
+    "groups": [
+      {"title": "", "layout": "tiles", "columns": 5, "items": [
+        {"kind": "lock", "entity": "lock.demo_front_door", "name": "Dørlås"},
+        {"kind": "alarm", "entity": "input_boolean.demo_alarm", "name": "Alarm", "secondary_entity": "input_boolean.demo_watch_mode", "tap_action": {"action": "perform-action", "perform_action": "script.demo_alarm_toggle"}},
+        {"kind": "game", "entity": "sensor.demo_game", "name": "Spilserver", "icon": "mdi:cube-outline", "secondary_entity": "sensor.demo_players", "tap_action": {"action": "perform-action", "perform_action": "script.demo_game_toggle"}},
+        {"kind": "log", "entity": "sensor.demo_errors", "name": "Logfejl", "icon": "mdi:file-document-outline", "tap_action": {"action": "navigate", "navigation_path": "/config/logs"}},
+        {"kind": "backup", "entity": "sensor.demo_backup", "name": "Backup", "tap_action": {"action": "navigate", "navigation_path": "/config/backup/overview"}}
+      ]},
+      {"title": "Stuen", "layout": "lights", "columns": 1, "half": true, "items": [
+        {"kind": "light", "entity": "light.demo_kitchen", "name": "Køkken", "icon": "mdi:faucet"},
+        {"kind": "light", "entity": "light.demo_dining", "name": "Bord", "icon": "mdi:food-fork-drink"},
+        {"kind": "light", "entity": "light.demo_ceiling", "name": "Loft", "icon": "mdi:led-strip-variant"},
+        {"kind": "light", "entity": "light.demo_sofa", "name": "Sofa", "icon": "mdi:sofa"}
+      ]},
+      {"title": "Værelse", "layout": "lights", "columns": 1, "half": true, "items": [
+        {"kind": "light", "entity": "light.demo_desk", "name": "Bord", "icon": "mdi:desktop-classic"},
+        {"kind": "light", "entity": "light.demo_reading", "name": "Hygge", "icon": "mdi:teddy-bear"},
+        {"kind": "light", "entity": "light.demo_bed", "name": "Seng", "icon": "mdi:bunk-bed"},
+        {"kind": "light", "entity": "light.demo_room_ceiling", "name": "Loft", "icon": "mdi:globe-light"}
+      ]},
+      {"title": "Udendørs", "layout": "lights", "columns": 1, "half": true, "items": [
+        {"kind": "light", "entity": "light.demo_patio", "name": "Terrasse", "icon": "mdi:table-chair"},
+        {"kind": "light", "entity": "light.demo_garden", "name": "Have", "icon": "mdi:pine-tree-variant"},
+        {"kind": "light", "entity": "light.demo_shed", "name": "Skuret", "icon": "mdi:home-outline"}
+      ]},
+      {"title": "Andre", "layout": "lights", "columns": 1, "half": true, "items": [
+        {"kind": "light", "entity": "light.demo_bedroom", "name": "Seng", "icon": "mdi:bed"},
+        {"kind": "light", "entity": "light.demo_entrance", "name": "Entré", "icon": "mdi:door-open"},
+        {"kind": "light", "entity": "light.demo_bathroom", "name": "Bad", "icon": "mdi:shower-head"}
+      ]},
+      {"title": "Enheder", "layout": "tiles", "columns": 6, "items": [
+        {"kind": "power", "entity": "switch.demo_desktop", "name": "Stationær", "icon": "mdi:desktop-classic", "secondary_entity": "sensor.demo_desktop_power", "hold_action": {"action": "more-info", "entity": "sensor.demo_desktop_power"}},
+        {"kind": "power", "entity": "switch.demo_monitor", "name": "Monitor", "icon": "mdi:monitor", "secondary_entity": "sensor.demo_monitor_power", "hold_action": {"action": "more-info", "entity": "sensor.demo_monitor_power"}},
+        {"kind": "server", "entity": "sensor.demo_battery", "name": "Server", "icon": "mdi:server", "tap_action": {"action": "more-info", "entity": "script.demo_restart_menu"}, "hold_action": {"action": "more-info"}},
+        {"kind": "printer", "entity": "switch.demo_printer", "name": "3D Printer", "icon": "mdi:printer-3d", "secondary_entity": "sensor.demo_printer_stage", "secondary2_entity": "sensor.demo_printer_end", "hold_action": {"action": "more-info", "entity": "sensor.demo_printer_power"}},
+        {"kind": "button", "entity": "light.demo_heating", "name": "Radiator", "icon": "mdi:radiator"},
+        {"kind": "button", "entity": "switch.demo_fridge", "name": "Køleskab", "icon": "mdi:fridge"},
+        {"kind": "power", "entity": "switch.demo_tv", "name": "Smart TV", "icon": "mdi:desktop-classic", "secondary_entity": "sensor.demo_tv_power", "hold_action": {"action": "more-info", "entity": "sensor.demo_tv_power"}},
+        {"kind": "ping", "entity": "binary_sensor.demo_web", "name": "Webserver", "icon": "mdi:web", "hold_action": {"action": "more-info"}},
+        {"kind": "ping", "entity": "binary_sensor.demo_storage", "name": "Lager", "icon": "mdi:backup-restore", "hold_action": {"action": "more-info"}},
+        {"kind": "button", "entity": "switch.demo_bar", "name": "Barskilt", "icon": "mdi:glass-cocktail"},
+        {"kind": "button", "entity": "switch.demo_moon", "name": "Måneskilt", "icon": "mdi:moon-waning-crescent"},
+        {"kind": "button", "entity": "switch.demo_fan", "name": "Udluftning", "icon": "mdi:fan"}
+      ]},
+      {"title": "Kameraer", "layout": "tiles", "columns": 6, "items": [
+        {"kind": "camera", "entity": "switch.demo_privacy_1", "name": "Forside", "secondary_entity": "select.demo_people_1"},
+        {"kind": "camera", "entity": "switch.demo_privacy_2", "name": "Skuret", "secondary_entity": "select.demo_people_2"},
+        {"kind": "camera", "entity": "switch.demo_privacy_3", "name": "Bagside", "secondary_entity": "select.demo_people_3"},
+        {"kind": "camera", "entity": "switch.demo_privacy_4", "name": "Parkering", "secondary_entity": "select.demo_people_4"},
+        {"kind": "camera", "entity": "switch.demo_privacy_5", "name": "Stue", "secondary_entity": "select.demo_people_5"},
+        {"kind": "camera", "entity": "switch.demo_privacy_6", "name": "Terrasse", "secondary_entity": "select.demo_people_6"}
+      ]}
+    ]
+  },
+  "states": {
+    "lock.demo_front_door": {"state": "unlocked", "attributes": {"friendly_name": "Dørlås"}},
+    "input_boolean.demo_watch_mode": {"state": "off", "attributes": {"friendly_name": "Vagttilstand"}},
+    "script.demo_alarm_toggle": {"state": "off", "attributes": {"friendly_name": "Skift alarmtilstand"}},
+    "input_boolean.demo_alarm": {"state": "off", "attributes": {"friendly_name": "Alarm"}},
+    "sensor.demo_players": {"state": "0", "attributes": {"friendly_name": "Spillere online"}},
+    "script.demo_game_toggle": {"state": "off", "attributes": {"friendly_name": "Start eller stop spilserver"}},
+    "sensor.demo_game": {"state": "OFF", "attributes": {"friendly_name": "Spilserver"}},
+    "sensor.demo_errors": {"state": "0", "attributes": {"friendly_name": "Logfejl"}},
+    "sensor.demo_backup": {"state": "All good", "attributes": {"friendly_name": "Backup"}},
+    "light.demo_kitchen": {"state": "on", "attributes": {"friendly_name": "Stuen · Køkken", "brightness": 94, "supported_color_modes": ["brightness"]}},
+    "light.demo_dining": {"state": "on", "attributes": {"friendly_name": "Stuen · Bord", "brightness": 82, "supported_color_modes": ["brightness"]}},
+    "light.demo_ceiling": {"state": "on", "attributes": {"friendly_name": "Stuen · Loft", "brightness": 13, "supported_color_modes": ["brightness"]}},
+    "light.demo_sofa": {"state": "on", "attributes": {"friendly_name": "Stuen · Sofa", "brightness": 99, "supported_color_modes": ["brightness"]}},
+    "light.demo_desk": {"state": "on", "attributes": {"friendly_name": "Værelse · Bord", "brightness": 171, "supported_color_modes": ["brightness"]}},
+    "light.demo_reading": {"state": "on", "attributes": {"friendly_name": "Værelse · Hygge", "brightness": 102, "supported_color_modes": ["brightness"]}},
+    "light.demo_bed": {"state": "off", "attributes": {"friendly_name": "Værelse · Seng", "brightness": 0, "supported_color_modes": ["brightness"]}},
+    "light.demo_room_ceiling": {"state": "off", "attributes": {"friendly_name": "Værelse · Loft", "brightness": 0, "supported_color_modes": ["brightness"]}},
+    "light.demo_patio": {"state": "on", "attributes": {"friendly_name": "Udendørs · Terrasse", "brightness": 102, "supported_color_modes": ["brightness"]}},
+    "light.demo_garden": {"state": "on", "attributes": {"friendly_name": "Udendørs · Have", "brightness": 255, "supported_color_modes": ["brightness"]}},
+    "light.demo_shed": {"state": "off", "attributes": {"friendly_name": "Udendørs · Skuret", "brightness": 0, "supported_color_modes": ["brightness"]}},
+    "light.demo_bedroom": {"state": "off", "attributes": {"friendly_name": "Andre · Seng", "brightness": 0, "supported_color_modes": ["brightness"]}},
+    "light.demo_entrance": {"state": "on", "attributes": {"friendly_name": "Andre · Entré", "brightness": 255, "supported_color_modes": ["brightness"]}},
+    "light.demo_bathroom": {"state": "off", "attributes": {"friendly_name": "Andre · Bad", "brightness": 0, "supported_color_modes": ["brightness"]}},
+    "sensor.demo_desktop_power": {"state": "0.0", "attributes": {"friendly_name": "Stationær · Effekt", "unit_of_measurement": "W", "device_class": "power"}},
+    "switch.demo_desktop": {"state": "off", "attributes": {"friendly_name": "Stationær"}},
+    "sensor.demo_monitor_power": {"state": "0.0", "attributes": {"friendly_name": "Monitor · Effekt", "unit_of_measurement": "W", "device_class": "power"}},
+    "switch.demo_monitor": {"state": "off", "attributes": {"friendly_name": "Monitor"}},
+    "script.demo_restart_menu": {"state": "off", "attributes": {"friendly_name": "Vælg genstart"}},
+    "sensor.demo_battery": {"state": "100", "attributes": {"friendly_name": "Server", "unit_of_measurement": "%", "device_class": "battery"}},
+    "sensor.demo_printer_power": {"state": "0.0", "attributes": {"friendly_name": "3D Printer · Effekt", "unit_of_measurement": "W", "device_class": "power"}},
+    "sensor.demo_printer_stage": {"state": "idle", "attributes": {"friendly_name": "Printer · Status"}},
+    "sensor.demo_printer_end": {"state": "unknown", "attributes": {"friendly_name": "Printer · Sluttid", "device_class": "timestamp"}},
+    "switch.demo_printer": {"state": "off", "attributes": {"friendly_name": "3D Printer"}},
+    "light.demo_heating": {"state": "off", "attributes": {"friendly_name": "Radiator"}},
+    "switch.demo_fridge": {"state": "off", "attributes": {"friendly_name": "Køleskab"}},
+    "sensor.demo_tv_power": {"state": "0.0", "attributes": {"friendly_name": "Smart TV · Effekt", "unit_of_measurement": "W", "device_class": "power"}},
+    "switch.demo_tv": {"state": "off", "attributes": {"friendly_name": "Smart TV"}},
+    "binary_sensor.demo_web": {"state": "on", "attributes": {"friendly_name": "Webserver", "device_class": "connectivity"}},
+    "binary_sensor.demo_storage": {"state": "on", "attributes": {"friendly_name": "Lager", "device_class": "connectivity"}},
+    "switch.demo_bar": {"state": "on", "attributes": {"friendly_name": "Barskilt"}},
+    "switch.demo_moon": {"state": "on", "attributes": {"friendly_name": "Måneskilt"}},
+    "switch.demo_fan": {"state": "off", "attributes": {"friendly_name": "Udluftning"}},
+    "select.demo_people_1": {"state": "on", "attributes": {"friendly_name": "Forside · Personregistrering", "options": ["on", "off"]}},
+    "switch.demo_privacy_1": {"state": "off", "attributes": {"friendly_name": "Forside · Privatliv"}},
+    "select.demo_people_2": {"state": "on", "attributes": {"friendly_name": "Skuret · Personregistrering", "options": ["on", "off"]}},
+    "switch.demo_privacy_2": {"state": "off", "attributes": {"friendly_name": "Skuret · Privatliv"}},
+    "select.demo_people_3": {"state": "on", "attributes": {"friendly_name": "Bagside · Personregistrering", "options": ["on", "off"]}},
+    "switch.demo_privacy_3": {"state": "off", "attributes": {"friendly_name": "Bagside · Privatliv"}},
+    "select.demo_people_4": {"state": "on", "attributes": {"friendly_name": "Parkering · Personregistrering", "options": ["on", "off"]}},
+    "switch.demo_privacy_4": {"state": "off", "attributes": {"friendly_name": "Parkering · Privatliv"}},
+    "select.demo_people_5": {"state": "on", "attributes": {"friendly_name": "Stue · Personregistrering", "options": ["on", "off"]}},
+    "switch.demo_privacy_5": {"state": "on", "attributes": {"friendly_name": "Stue · Privatliv"}},
+    "select.demo_people_6": {"state": "on", "attributes": {"friendly_name": "Terrasse · Personregistrering", "options": ["on", "off"]}},
+    "switch.demo_privacy_6": {"state": "on", "attributes": {"friendly_name": "Terrasse · Privatliv"}},
+    "sensor.demo_temperature": {"state": "21.5", "attributes": {"friendly_name": "Temperatur", "unit_of_measurement": "°C"}},
+    "sensor.demo_humidity": {"state": "46", "attributes": {"friendly_name": "Luftfugtighed", "unit_of_measurement": "%"}},
+    "sensor.demo_cost": {"state": "1.84", "attributes": {"friendly_name": "Elpris", "unit_of_measurement": "kr/kWh"}}
+  }
+}
