@@ -5,7 +5,7 @@ class HomePulseEditor extends HTMLElement {
     const root = this.attachShadow({mode: 'open'});
     this.g = this.i = 0;
     this.tab = 'item';
-    this.allButtons = false;
+    this.styleScope = 'item';
     this.gesture = 'tap_action';
     root.addEventListener('click', e => {
       const button = e.target.closest('button');
@@ -24,7 +24,10 @@ class HomePulseEditor extends HTMLElement {
 
   get group() { return this.config?.groups[this.g]; }
   get item() { return this.group?.items[this.i]; }
-  get styleTarget() { return this.allButtons || !this.item ? this.config : this.item; }
+  get styleTarget() {
+    if (this.styleScope === 'global' || !this.group) return this.config;
+    return this.styleScope === 'group' || !this.item ? this.group : this.item;
+  }
   get language() { return this.config?.language === 'en' ? 'en' : 'da'; }
   get theme() {
     const theme = this.config?.theme;
@@ -54,8 +57,8 @@ class HomePulseEditor extends HTMLElement {
     if (!this.config?.groups[groupIndex]?.items[itemIndex]) return;
     this.g = groupIndex;
     this.i = itemIndex;
-    this.allButtons = false;
-    if (this.tab === 'layout') this.tab = 'item';
+    this.styleScope = 'item';
+    if (this.tab === 'layout' || this.tab === 'group') this.tab = 'item';
     this.render();
   }
 
@@ -98,7 +101,7 @@ class HomePulseEditor extends HTMLElement {
       item.entity || this.tr('Knap ', 'Button ') + (i + 1);
   }
   groupLabel(group, i) {
-    return group.title || this.tr('Gruppe ', 'Group ') + (i + 1);
+    return String(group.title || '').trim() || this.tr('Gruppe ', 'Group ') + (i + 1);
   }
 
   render() {
@@ -128,23 +131,26 @@ class HomePulseEditor extends HTMLElement {
       ${button('duplicate-' + scope, t('Duplikér', 'Duplicate'))}
       ${button('remove-' + scope, t('Fjern', 'Remove'), false, 'danger')}
     </div>`;
-    const tabs = {item: t('Knap', 'Button'), style: t('Udseende', 'Style'),
+    const tabs = {item: t('Knap', 'Button'), group:t('Gruppe', 'Group'), style: t('Udseende', 'Style'),
       actions: t('Handlinger', 'Actions'), layout: t('Kort', 'Card')};
-    const nav = (attr, selected, labels) => `<div class="tabs">${Object.entries(labels).map(([id, label]) =>
+    const nav = (attr, selected, labels) => `<div class="tabs ${attr}">${Object.entries(labels).map(([id, label]) =>
       `<button type="button" data-${attr}="${id}" aria-pressed="${selected === id}">${label}</button>`).join('')}</div>`;
     const sides = {top:t('Top','Top'), right:t('Højre','Right'), bottom:t('Bund','Bottom'), left:t('Venstre','Left')};
+    const gapField = (name, label, value, reset, fallback = 'Auto') =>
+      `<div class="gap-field">${field(name,label,value,
+        `type="number" min="0" max="96" placeholder="${esc(fallback)}"`)}
+        ${button('clear-' + name,reset,value == null)}</div>`;
 
     const layoutPanel = () => {
       const pixels = (name, label, min) => field(name, label, config[name] === 'auto' ? '' : config[name],
         `type="number" min="${min}" max="4096" placeholder="Auto"`);
       const heading = config.show_title === true || hpShowTitle(config);
       const titles = config.show_group_titles !== false;
-      const visibility = { '':t('Følg global indstilling','Use global setting'),
-        true:t('Vis','Show'), false:t('Skjul','Hide') };
       return `<h3>${t('Hele kortet', 'Whole card')}</h3>
         <label class="check"><input name="show_title" type="checkbox" ${heading ? 'checked' : ''}>${t('Vis overskrift', 'Show card heading')}</label>
         ${heading ? field('title', t('Overskrift', 'Heading'), config.title) : ''}
         <label class="check"><input name="show_group_titles" type="checkbox" ${titles ? 'checked' : ''}>${t('Vis gruppenavne', 'Show group names')}</label>
+        ${gapField('group_gap',t('Afstand mellem grupper i px','Space between groups in px'),config.group_gap,'Auto')}
         <div class="two">
           ${select('language', t('Sprog', 'Language'), {da:'Dansk', en:'English'}, this.language)}
           ${select('theme', t('Tema', 'Theme'), {auto:'Auto', dark:t('Mørkt','Dark'), light:t('Lyst','Light')}, config.theme || 'auto')}
@@ -156,16 +162,30 @@ class HomePulseEditor extends HTMLElement {
         <div class="four">${Object.entries(sides).map(([side,label]) =>
           field('card_margin.' + side, label, config.card_margin?.[side] ?? 0, 'type="number" min="0" max="64"')).join('')}</div>
         <div class="line"><small>${t('Afstand fra kortets kant til knapperne.', 'Space between the card edge and the buttons.')}</small>
-          ${button('clear-margins',t('Nulstil','Reset'))}</div>
-        ${g ? `<h3>${t('Valgt gruppe', 'Selected group')}</h3>
-        ${field('group.title', t('Gruppenavn', 'Group name'), g.title)}
+          ${button('clear-margins',t('Nulstil','Reset'))}</div>`;
+    };
+
+    const groupPanel = () => {
+      if (!g) return button('add-group',t('Tilføj en gruppe','Add a group'));
+      const visibility = {
+        '': config.show_group_titles === false ? t('Følg kortet (skjul)','Follow card (hide)') : t('Følg kortet (vis)','Follow card (show)'),
+        true:t('Vis','Show'), false:t('Skjul','Hide')
+      };
+      return `${field('group.title', t('Gruppenavn', 'Group name'), g.title)}
         ${select('group.show_title', t('Visning af gruppenavn', 'Group name visibility'), visibility, g.show_title ?? '')}
+        <small>${t('Navnet bevares i editoren, også når det er skjult på kortet.',
+          'The name stays in the editor even when hidden on the card.')}</small>
+        ${button('group-style',t('Tilpas gruppens knapper','Style group buttons'))}
         <div class="two">
           ${select('group.layout', t('Visning', 'Layout'), {tiles:t('Knapper','Tiles'), lights:t('Lysrækker','Light rows')}, g.layout || 'tiles')}
           ${field('group.columns', t('Maks. kolonner', 'Max columns'), g.columns, 'type="number" min="1" max="8" placeholder="Auto"')}
         </div>
         <label class="check"><input name="group.half" type="checkbox" ${g.half ? 'checked' : ''}>${t('Halv bredde, når der er plads', 'Half width when space allows')}</label>
-        ${manage('group', this.g, config.groups.length)}` : ''}`;
+        ${gapField('group.gap_after',t('Afstand efter gruppen i px','Space after group in px'),
+          g.gap_after,t('Følg kortet','Follow card'),config.group_gap)}
+        <small>${t('Gælder frem til næste gruppe, enten til højre eller nedenunder.',
+          'Sets the space to the next group, to the right or below.')}</small>
+        ${manage('group', this.g, config.groups.length)}`;
     };
 
     const itemPanel = () => {
@@ -217,14 +237,16 @@ class HomePulseEditor extends HTMLElement {
     };
 
     const stylePanel = () => {
-      const all = this.styleTarget === config, light = item?.kind === 'light';
-      const own = this.styleTarget.style || {}, style = all ? own : hpStyle(item, config);
-      const resetLabel = all ? t('Brug standard','Use default') : t('Følg alle knapper','Use global setting');
+      const target = this.styleTarget, all = target === config, group = target === g;
+      const own = target.style || {}, light = item?.kind === 'light';
+      const style = all ? own : hpStyle(group ? null : item, config, g);
+      const resetLabel = all ? t('Brug standard','Use default') : group
+        ? t('Følg alle knapper','Use global setting') : t('Følg gruppen','Use group setting');
       const reset = (key,label) => `<button type="button" class="restore" data-cmd="reset-${key}"
         aria-label="${resetLabel} · ${label}" title="${resetLabel}" ${own[key] == null ? 'disabled' : ''}>↺</button>`;
       const number = (key, label, value, min = 0, max = 64, slider = false) => {
         // Light rows and tiles use different icon sizes and minimum heights by default.
-        const auto = all && (key === 'min_height' || key === 'icon_size') && style[key] == null;
+        const auto = (all || group) && (key === 'min_height' || key === 'icon_size') && style[key] == null;
         const current = esc(style[key] ?? value);
         const bounds = `min="${min}" max="${max}"`;
         const input = `<input type="number" ${bounds} value="${auto ? '' : current}" placeholder="Auto"
@@ -237,14 +259,17 @@ class HomePulseEditor extends HTMLElement {
       const color = (key, label, value) => `<div class="property">
         <label>${label}<input name="style.${key}" type="color" value="${esc(style[key] || value)}"></label>
         ${reset(key,label)}</div>`;
-      return `${item ? nav('scope', all ? 'global' : 'item', {
-          item:t('Valgt knap','Selected button'), global:t('Alle knapper','All buttons')
+      return `${g ? nav('scope', all ? 'global' : group ? 'group' : 'item', {
+          ...(item && {item:t('Valgt knap','Selected button')}),
+          group:t('Valgt gruppe','Selected group'), global:t('Alle knapper','All buttons')
         }) : `<h3>${t('Alle knapper','All buttons')}</h3>`}
         <small>${all
-          ? t('Gælder alle knapper undtagen de felter, du har ændret på den enkelte knap.',
-            'Applies to all buttons except fields changed on an individual button.')
-          : t('Felterne følger de globale værdier. Brug ↺ for at fjerne en lokal ændring.',
-            'Fields follow the global settings. Use ↺ to remove an override.')}</small>
+          ? t('Gælder alle knapper undtagen de felter, du har ændret for en gruppe eller knap.',
+            'Applies to all buttons except fields changed for a group or a button.')
+          : group ? t('Ændringer gælder kun denne gruppe. Knapper med egne værdier beholder dem.',
+            'Changes apply to this group only. Buttons keep their individual overrides.')
+          : t('Knappen følger gruppens indstillinger. Brug ↺ for at fjerne en lokal ændring.',
+            'The button follows its group settings. Use ↺ to remove an override.')}</small>
         <div class="tools">${all ? '' : button('copy-style',t('Kopiér stil','Copy style')) +
           button('paste-style',t('Indsæt stil','Paste style'), !this.clipboard)}
           ${button('reset-style',all ? t('Nulstil globale værdier','Reset global settings') : t('Nulstil','Reset'))}</div>
@@ -296,7 +321,8 @@ class HomePulseEditor extends HTMLElement {
           ${action.confirmation ? field(key + '.confirmation_text',t('Besked','Message'),confirm) : ''}` : ''}`;
     };
 
-    const body = this.tab === 'layout' ? layoutPanel() : this.tab === 'style' ? stylePanel() : !item
+    const body = this.tab === 'layout' ? layoutPanel() : this.tab === 'group' ? groupPanel()
+      : this.tab === 'style' ? stylePanel() : !item
       ? button(g ? 'add-item' : 'add-group', g ? t('Tilføj en knap','Add a button') : t('Tilføj en gruppe','Add a group'))
       : this.tab === 'actions' ? actionPanel() : itemPanel();
     root.innerHTML = `<style>${HomePulseEditor.css}</style>
@@ -326,11 +352,12 @@ class HomePulseEditor extends HTMLElement {
     const root = this.shadowRoot;
     if (field.id === 'file') return this.image(field);
     if (field.id === 'item' || field.id === 'group') {
-      this.allButtons = false;
       if (field.id === 'item') {
         this.i = Number(field.value);
-        if (this.tab === 'layout') this.tab = 'item';
+        this.styleScope = 'item';
+        if (this.tab === 'layout' || this.tab === 'group') this.tab = 'item';
       } else {
+        this.styleScope = this.styleTarget === this.group ? 'group' : 'item';
         this.g = Number(field.value);
         this.i = 0;
       }
@@ -348,14 +375,14 @@ class HomePulseEditor extends HTMLElement {
     if (field.hasAttribute('data-entity') && !final) this.suggest(field.value);
     const [scope, key] = path.split('.');
     const isAction = ['tap_action','hold_action','double_tap_action','icon_tap_action'].includes(scope);
-    const isCard = ['title','show_title','show_group_titles','theme','language','height','width'].includes(scope);
+    const isCard = ['title','show_title','show_group_titles','group_gap','theme','language','height','width'].includes(scope);
     let value = field.value;
     if (field.type === 'checkbox') value = field.checked;
     if (path === 'group.show_title') value = value === '' ? undefined : value === 'true';
     if (field.type === 'number' || field.type === 'range') {
       if (value === '') {
         if (!final) return;
-        value = isCard ? 'auto' : undefined;
+        value = path === 'height' || path === 'width' ? 'auto' : undefined;
       } else {
         if (!final && !field.validity.valid) return;
         value = Math.max(Number(field.min), Math.min(Number(field.max), Math.round(Number(value))));
@@ -415,6 +442,9 @@ class HomePulseEditor extends HTMLElement {
     if (path === 'group.title') {
       root.getElementById('group').options[this.g].textContent = this.groupLabel(this.group, this.g);
     }
+    if (path === 'group_gap' || path === 'group.gap_after') {
+      root.querySelector(`[data-cmd="clear-${path}"]`).disabled = value === undefined;
+    }
     if (path === 'icon') {
       root.querySelectorAll('[data-icon]').forEach(b => b.setAttribute('aria-pressed', b.dataset.icon === value));
       root.querySelector('.icon-line img')?.remove();
@@ -425,12 +455,13 @@ class HomePulseEditor extends HTMLElement {
   }
 
   command({cmd, tab, gesture, icon, scope:styleScope}) {
-    if (styleScope) {
-      this.allButtons = styleScope === 'global';
+    if (styleScope || cmd === 'group-style') {
+      this.styleScope = styleScope || 'group';
+      this.tab = 'style';
       return this.render();
     }
     if (tab || gesture) {
-      if (tab && tab !== 'style') this.allButtons = false;
+      if (tab === 'style' && this.tab !== 'style') this.styleScope = this.tab === 'group' ? 'group' : 'item';
       this.tab = tab || this.tab;
       this.gesture = gesture || this.gesture;
       return this.render();
@@ -443,6 +474,11 @@ class HomePulseEditor extends HTMLElement {
       delete this.config.card_margin;
       return this.commit(true);
     }
+    if (cmd === 'clear-group_gap' || cmd === 'clear-group.gap_after') {
+      if (cmd === 'clear-group_gap') delete this.config.group_gap;
+      else delete this.group.gap_after;
+      return this.commit(true);
+    }
     if (cmd === 'picture') return this.shadowRoot.getElementById('file').click();
     if (icon) {
       const field = this.shadowRoot.querySelector('[name="icon"]');
@@ -453,7 +489,7 @@ class HomePulseEditor extends HTMLElement {
       return;
     }
     if (cmd === 'copy-style') {
-      this.clipboard = structuredClone(this.item.style || {});
+      this.clipboard = structuredClone(this.styleTarget.style || {});
       this.shadowRoot.querySelector('[data-cmd="paste-style"]').disabled = false;
       return this.message(this.tr('Stilen er kopieret.', 'Style copied.'));
     }
@@ -485,12 +521,12 @@ class HomePulseEditor extends HTMLElement {
     const group = scope === 'group', list = group ? this.config.groups : this.group.items;
     const pos = group ? 'g' : 'i', n = this[pos];
     if (action === 'add') {
-      this.allButtons = false;
+      this.styleScope = group ? 'group' : 'item';
       const entry = group
         ? {title:this.tr('Ny gruppe','New group'), layout:'tiles', items:[]}
         : {kind:this.group.layout === 'lights' ? 'light' : 'button', entity:''};
       this[pos] = list.push(entry) - 1;
-      this.tab = group ? 'layout' : 'item';
+      this.tab = group ? 'group' : 'item';
     } else if (action === 'duplicate') {
       list.splice(n + 1, 0, structuredClone(list[n]));
       this[pos] = n + 1;
@@ -574,6 +610,7 @@ class HomePulseEditor extends HTMLElement {
     :focus-visible{outline:2px solid var(--link);outline-offset:1px}
     .two,.three,.four,.secondary,.tabs,.tools,.manage,.picker,.icon-line,.scale,.line,.check,.property{display:grid;gap:8px;align-items:end}
     .picker{grid-template-columns:minmax(0,1fr) 88px}
+    .gap-field{display:grid;grid-template-columns:1fr auto;align-items:end;gap:8px}
     .picker button{color:var(--link)}
     .secondary{grid-template-columns:1.55fr 1fr}
     .two{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -581,6 +618,7 @@ class HomePulseEditor extends HTMLElement {
     .four{grid-template-columns:repeat(4,minmax(0,1fr))}
     .tools,.tabs{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-items:stretch;gap:4px}
     .tabs{padding:3px;border-radius:11px;background:var(--field);margin:2px 0}
+    .tabs.tab{grid-auto-columns:auto}
     .tabs button,.tools button,.manage button{font-size:12px;padding:5px 3px}
     .tabs button{border-color:transparent;background:transparent;color:var(--sub)}
     .manage{grid-template-columns:1fr 1fr 1.35fr 1fr;gap:5px;align-items:stretch}
@@ -612,6 +650,7 @@ class HomePulseEditor extends HTMLElement {
     }
     @container editor (max-width:292px){
       .tabs,.manage,.four{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}
+      .tabs button:last-child:nth-child(odd){grid-column:1/-1}
       .three{grid-template-columns:1fr}
       .scale{grid-template-columns:1fr 72px 32px}
       .scale span{grid-column:1/-1}
