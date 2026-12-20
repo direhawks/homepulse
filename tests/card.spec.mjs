@@ -27,10 +27,91 @@ test('Masonry column widths reflow without replacing or horizontally clipping co
       const clipped=buttons.filter(el=>el.clientWidth<1 || el.scrollWidth>el.clientWidth+1 ||
         rect(el).right>rect(box).right+1 || rect(el).left<rect(box).left-1);
       return [buttons.length,clipped.length,box.scrollWidth<=box.clientWidth+1,c.getCardSize(),Math.ceil(box.offsetHeight/50),
-        rect(root.querySelector('header ha-icon')).width];
+        !root.querySelector('header'),getComputedStyle(root.querySelector('main')).padding];
     });
-    expect(dims,`column ${w}${JSON.stringify(dims)}`).toEqual([37,0,true,dims[4],dims[4],22]);
+    expect(dims,`column ${w}${JSON.stringify(dims)}`).toEqual([37,0,true,dims[4],dims[4],true,'0px']);
   }
+});
+
+test('Old default headings disappear on upgrade, custom headings and explicit choices survive',async({page})=>{
+  const c=card(page);
+  const stub=await c.evaluate(el=>el.constructor.getStubConfig(el.hass));
+  expect(stub.title).toBeUndefined();
+  for (const [title,show_title,visible] of [['Hjem',undefined,false],['Home',undefined,false],
+    ['Hjem',true,true],['Mit hus',undefined,true],['Mit hus',false,false],['',true,false]]) {
+    await c.evaluate((el,patch)=>el.setConfig({...el.cfg,...patch}),{title,show_title});
+    await expect(c.locator('header')).toHaveCount(visible?1:0);
+    if (visible) {
+      await expect(c.locator('header')).toContainText(title);
+      await expect(c.locator('header ha-icon')).toHaveCSS('width','22px');
+      await expect(c.locator('header .count')).toHaveText('9 lys tændt');
+    }
+  }
+});
+
+test('Hiding headings reopens collapsed groups and preserves their names and accessible labels',async({page})=>{
+  const c=card(page), first=button(page,'1:0');
+  await c.locator('[data-group="1"]').click();
+  await expect(first).toBeHidden();
+  await c.evaluate(el=>{
+    const cfg=structuredClone(el.cfg);
+    cfg.show_group_titles=false;
+    cfg.groups[2].show_title=true;
+    el.setConfig(cfg);
+  });
+  await expect(c.locator('.cap')).toHaveCount(1);
+  await expect(c.locator('.cap')).toContainText('Værelse');
+  await expect(first).toBeVisible();
+  await expect(first).toHaveAccessibleName(/Stuen · Køkken/);
+  await c.evaluate(el=>{
+    const cfg=structuredClone(el.cfg);
+    cfg.show_group_titles=true;
+    cfg.groups[2].show_title=false;
+    el.setConfig(cfg);
+  });
+  await expect(c.locator('[data-group="2"]')).toHaveCount(0);
+  await expect(c.locator('[data-group="1"]')).toHaveAttribute('aria-expanded','true');
+  await expect(c.locator('.cap')).toHaveCount(5);
+  await expect(first).toBeVisible();
+});
+
+test('Card margins surround all groups and Masonry uses the remaining content width',async({page})=>{
+  const c=card(page);
+  await c.evaluate(el=>el.setConfig({...el.cfg,width:440,card_margin:{top:12,right:42,bottom:9,left:28}}));
+  await expect(c.locator('main')).toHaveCSS('padding','12px 42px 9px 28px');
+  const pair=c.locator('section.half');
+  const tops=()=>pair.evaluateAll(sections=>sections.slice(0,2).map(el=>el.getBoundingClientRect().top));
+  const stacked=await tops();
+  expect(stacked[1]).toBeGreaterThan(stacked[0]);
+  await c.evaluate(el=>el.setConfig({...el.cfg,card_margin:{left:0}}));
+  await expect(c.locator('main')).toHaveCSS('padding','0px');
+  const sideBySide=await tops();
+  expect(sideBySide[0]).toBe(sideBySide[1]);
+});
+
+test('Global style applies field by field across groups and respects explicit zero',async({page})=>{
+  const c=card(page);
+  await c.evaluate(el=>{
+    const cfg=structuredClone(el.cfg);
+    cfg.style={name_size:15,secondary_size:13,icon_size:24,name_color:'#123456',margin_left:8,padding:5,gap:6};
+    cfg.groups[1].items[0].style={name_size:19,margin_left:0,padding:0,icon_color:'#ff5566'};
+    el.setConfig(cfg);
+  });
+  const tile=id=>c.locator('.tile').filter({has:page.locator('[data-item="'+id+'"]')});
+  for (const id of ['0:0','1:0','1:1','6:0']) {
+    const b=button(page,id), local=id==='1:0';
+    await expect(b.locator('.name')).toHaveCSS('font-size',local?'19px':'15px');
+    await expect(b.locator('.name')).toHaveCSS('color','rgb(18, 52, 86)');
+    await expect(b.locator('.state')).toHaveCSS('font-size','13px');
+    await expect(b.locator('.icon ha-icon')).toHaveCSS('width','24px');
+    await expect(tile(id)).toHaveCSS('margin-left',local?'0px':'8px');
+    await expect(tile(id)).toHaveCSS('padding-top',local?'0px':'5px');
+  }
+  await c.evaluate(el=>el.setConfig({...el.cfg,style:{...el.cfg.style,name_size:17,icon_size:30}}));
+  await expect(button(page,'1:0').locator('.name')).toHaveCSS('font-size','19px');
+  await expect(button(page,'1:0').locator('.icon ha-icon')).toHaveCSS('width','30px');
+  await expect(button(page,'1:1').locator('.name')).toHaveCSS('font-size','17px');
+  expect(await c.evaluate(el=>el.cfg.groups[1].items[1].style)).toBeUndefined();
 });
 
 test('Maximum icon, fonts and margins keep readable controls on a narrow column',async({page})=>{
@@ -55,7 +136,23 @@ test('Maximum icon, fonts and margins keep readable controls on a narrow column'
   }
 });
 
-test('Only a completed brightness change calls HA, and unrelated updates preserve the slider',async({page})=>{
+test('Stacking maximum card and button margins leaves enough room for the text',async({page})=>{
+  const c=card(page);
+  for (const width of [288,320,440]) {
+    await c.evaluate((el,width)=>el.setConfig({...el.cfg,width,
+      card_margin:{top:64,right:64,bottom:64,left:64},
+      style:{margin_left:64,margin_right:64,padding:64,icon_size:96,name_size:36,secondary_size:36}
+    }),width);
+    await expect.poll(()=>c.evaluate(el=>{
+      const buttons=[...el.shadowRoot.querySelectorAll('.control')];
+      return buttons.filter(b=>b.clientWidth>=44 && b.scrollWidth<=b.clientWidth+1).length;
+    })).toBe(37);
+    await expect(c.locator('main')).toHaveCSS('padding','64px');
+    expect(await surface(page).evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
+  }
+});
+
+test('Brightness goes live before release and HA updates preserve the active slider',async({page})=>{
   const c=card(page),slider=c.locator('[data-light="1:0"]');
   await c.evaluate(el=>{
     window.calls=[];
@@ -65,17 +162,24 @@ test('Only a completed brightness change calls HA, and unrelated updates preserv
     s.value='66';s.dispatchEvent(new Event('input',{bubbles:true}));
     window.lastSlider=s;
   });
-  await c.evaluate(el=>{el.hass={...el.hass,states:{...el.hass.states,unrelated:{state:'5'}}};});
-  expect(await slider.evaluate(s=>s===window.lastSlider && !window.calls.length)).toBeTruthy();
+  const expected=[['light','turn_on',{brightness_pct:66},{entity_id:'light.demo_kitchen'}]];
+  expect(await page.evaluate(()=>window.calls)).toEqual(expected);
+  await c.evaluate(el=>{
+    const states=el.hass.states;
+    el.hass={...el.hass,states:{...states,unrelated:{state:'5'}}};
+    el.hass={...el.hass,states:{...states,'light.demo_kitchen':{state:'on',attributes:{brightness:125}}}};
+  });
+  expect(await slider.evaluate(s=>s===window.lastSlider)).toBeTruthy();
+  await expect(slider).toHaveValue('66');
   await expect(button(page,'1:0')).toContainText('66 %');
   await slider.dispatchEvent('change');
-  expect(await page.evaluate(()=>window.calls)).toEqual([['light','turn_on',{brightness_pct:66},{entity_id:'light.demo_kitchen'}]]);
+  expect(await page.evaluate(()=>window.calls)).toEqual(expected);
 });
 
 test('A tap toggles a light once, a hold shows info without switching it',async({page})=>{
   const light=button(page,'1:0');
   await light.click();await expect(light).toContainText('Slukket');
-  await expect(card(page).locator('header')).toContainText('8 lys tændt');
+  await expect(card(page).locator('[data-group="1"]')).toContainText('3 af 4 tændt');
   await light.click({delay:620});
   await expect(page.locator('#modal')).toBeVisible();
   await expect(page.locator('#dialog-txt')).toContainText('light.demo_kitchen');
@@ -148,7 +252,7 @@ test('YAML export, validation and restore are local and keep the last valid card
   await page.locator('#apply').click();
   await expect(page.locator('#feedback')).toHaveClass('bad');
   await expect(card(page).locator('.control')).toHaveCount(37);
-  await code.fill(original.replace('title: Hjem','title: Mit hus'));
+  await code.fill('title: Mit hus\n'+original);
   await page.locator('#apply').click();
   await expect(card(page).locator('header')).toContainText('Mit hus');
   const [file]=await Promise.all([page.waitForEvent('download'),page.locator('#download').click()]);
@@ -157,7 +261,7 @@ test('YAML export, validation and restore are local and keep the last valid card
   await page.reload();
   await expect(card(page).locator('header')).toContainText('Mit hus');
   await page.locator('#reset').click();await page.locator('#choices').getByText('Nulstil').click();
-  await expect(card(page).locator('header')).toContainText('Hjem');
+  await expect(card(page).locator('header')).toHaveCount(0);
   expect(traffic).toEqual([]);
 });
 
@@ -177,7 +281,7 @@ test('Collapse and restore groups while a scenario changes, then switch the alar
   await c.locator('[data-group="1"]').click();
   await expect(button(page,'1:0')).toBeHidden();
   await page.locator('[data-scene=away]').click();
-  await expect(c.locator('header')).toContainText('0 lys tændt');
+  await expect(c.locator('[data-group="1"]')).toContainText('0 af 4 tændt');
   await expect(button(page,'0:1')).toContainText('Til');
   await button(page,'0:1').click();
   await expect(button(page,'0:1')).toContainText('Fra');

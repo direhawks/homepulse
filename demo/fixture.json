@@ -1,7 +1,6 @@
 {
   "config": {
     "type": "custom:homepulse-card",
-    "title": "Hjem",
     "language": "da",
     "theme": "dark",
     "width": "auto",

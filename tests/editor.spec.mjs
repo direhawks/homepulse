@@ -9,6 +9,7 @@ const field = (page, name) => editor(page).locator(`[name="${name}"]`);
 const control = (page, key) => card(page).locator(`button[data-item="${key}"]`);
 const tab = (page, id) => editor(page).locator(`[data-tab="${id}"]`).click();
 const command = (page, id) => editor(page).locator(`[data-cmd="${id}"]`).click();
+const scope = (page, id) => editor(page).locator(`[data-scope="${id}"]`).click();
 
 test.beforeEach(async ({ page }) => {
   await page.goto(demo);
@@ -74,6 +75,102 @@ test('Per-button typography, icon, colors, spacing and four margins render indep
   await command(page, 'reset-style');
   await expect(peer.locator('.icon ha-icon')).toHaveCSS('width', '18px');
   await expect(first.locator('.icon ha-icon')).toHaveCSS('width', '29px');
+});
+
+test('Global settings stay live except for individual overrides, including zero and reset', async ({page}) => {
+  const first = control(page,'1:0'), peer = control(page,'1:1');
+  const local = () => card(page).evaluate(c => c.cfg.groups[1].items[0].style);
+  const tile = card(page).locator('.tile').filter({ has:page.locator('[data-item="1:0"]') });
+  await tab(page,'style');
+  await scope(page,'global');
+  const global = {name_size:16, secondary_size:14, icon_size:24, icon_color:'#aabbcc',
+    padding:7, radius:12, min_height:62, gap:3, margin_left:7, margin_top:6};
+  for (const [k,v] of Object.entries(global)) await field(page,'style.' + k).fill(String(v));
+  // The selected scope must stay visible after focus moves to an input.
+  await page.mouse.move(0,0);
+  for (const key of ['tab','scope']) {
+    const active = editor(page).locator(`[data-${key}][aria-pressed="true"]`);
+    const other = editor(page).locator(`[data-${key}][aria-pressed="false"]`).first();
+    await expect(active).not.toHaveCSS('background-color',await other.evaluate(el=>getComputedStyle(el).backgroundColor));
+  }
+  expect(await card(page).evaluate(c=>c.cfg.style)).toEqual(global);
+  expect(await local()).toBeUndefined();
+  await expect(first.locator('.name')).toHaveCSS('font-size','16px');
+  await expect(control(page,'5:0').locator('.state')).toHaveCSS('font-size','14px');
+  await scope(page,'item');
+  await expect(field(page,'style.icon_color')).toHaveValue('#aabbcc');
+  await expect(field(page,'style.margin_left')).toHaveValue('7');
+  await expect(editor(page).locator('[data-cmd="reset-name_size"]')).toBeDisabled();
+  await field(page,'style.margin_left').fill('0');
+  await field(page,'style.icon_size').fill('28');
+  expect(await local()).toEqual({margin_left:0,icon_size:28});
+  await scope(page,'global');
+  await field(page,'style.margin_left').fill('10');
+  await field(page,'style.icon_size').fill('22');
+  await field(page,'style.name_size').fill('18');
+  await expect(first.locator('.name')).toHaveCSS('font-size','18px');
+  await expect(first.locator('.icon ha-icon')).toHaveCSS('width','28px');
+  await expect(peer.locator('.icon ha-icon')).toHaveCSS('width','22px');
+  await expect(tile).toHaveCSS('margin-left','0px');
+  await expect(tile).toHaveCSS('margin-top','6px');
+  await scope(page,'item');
+  await command(page,'reset-icon_size');
+  await expect(field(page,'style.icon_size')).toHaveValue('22');
+  expect(await local()).toEqual({margin_left:0});
+  await command(page,'copy-style');
+  await editor(page).locator('#item').selectOption('1');
+  await command(page,'paste-style');
+  expect(await card(page).evaluate(c=>c.cfg.groups[1].items[1].style)).toEqual({margin_left:0});
+  await editor(page).locator('#item').selectOption('0');
+  await command(page,'reset-style');
+  await expect(tile).toHaveCSS('margin-left','10px');
+  expect(await local()).toBeUndefined();
+  await scope(page,'global');
+  await command(page,'reset-style');
+  await expect(first.locator('.icon ha-icon')).toHaveCSS('width','18px');
+  expect(await card(page).evaluate(c=>c.cfg.groups[1].items[1].style)).toEqual({margin_left:0});
+});
+
+test('Group names can follow the card or override either global visibility setting', async ({page}) => {
+  const caps = card(page).locator('[data-group]');
+  const first = card(page).locator('[data-group="1"]');
+  await tab(page,'layout');
+  await expect(field(page,'show_group_titles')).toBeChecked();
+  await field(page,'show_group_titles').uncheck();
+  await expect(caps).toHaveCount(0);
+  await expect(control(page,'1:0')).toBeVisible();
+  await field(page,'group.show_title').selectOption('true');
+  await expect(caps).toHaveCount(1);
+  await expect(first).toContainText('Stuen');
+  await field(page,'group.show_title').selectOption('false');
+  await field(page,'show_group_titles').check();
+  await expect(caps).toHaveCount(5);
+  await expect(first).toHaveCount(0);
+  await field(page,'group.show_title').selectOption('');
+  await expect(first).toContainText('Stuen');
+  expect(await card(page).evaluate(c=>c.cfg.groups[1].show_title)).toBeUndefined();
+});
+
+test('Card margins start at zero and the optional card title can be enabled or hidden', async ({page}) => {
+  const main = card(page).locator('main');
+  const title = card(page).locator('header');
+  await tab(page,'layout');
+  await expect(title).toHaveCount(0);
+  await expect(field(page,'show_title')).not.toBeChecked();
+  await field(page,'show_title').check();
+  await field(page,'title').fill('Hjem');
+  await expect(title).toContainText('Hjem');
+  await field(page,'show_title').uncheck();
+  await expect(title).toHaveCount(0);
+  await expect(main).toHaveCSS('padding','0px');
+  for (const [side,value] of Object.entries({top:2,right:3,bottom:4,left:5})) {
+    await expect(field(page,'card_margin.' + side)).toHaveValue('0');
+    await field(page,'card_margin.' + side).fill(String(value));
+  }
+  await expect(main).toHaveCSS('padding','2px 3px 4px 5px');
+  await command(page,'clear-margins');
+  await expect(main).toHaveCSS('padding','0px');
+  expect(await card(page).evaluate(c=>c.cfg.card_margin)).toBeUndefined();
 });
 
 test('Duplicate, reorder and remove preserve the original and allow cancellation', async ({page}) => {
