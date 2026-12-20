@@ -34,12 +34,25 @@ if(process.argv.includes('--check')){
     await card.evaluate((el,{config,states})=>{
       el.hass={...el.hass,states};
       el.setConfig(config);
+      const frame=document.createElement('div');
+      frame.id='example';
+      frame.style.cssText='display:grid;grid-template-columns:492px 408px;gap:16px;align-items:start;width:max-content';
+      const editor=document.createElement('homepulse-card-editor');
+      editor.hass=el.hass;
+      editor.setConfig(config);
+      frame.append(el,editor);
+      document.body.prepend(frame);
+      editor.shadowRoot.querySelector('[data-go="fold"][data-g="1"]').click();
+      editor.shadowRoot.activeElement?.blur();
     },showcase);
     assert.equal(await card.locator('[data-item]').count(),items.length);
     assert.ok(await card.locator('ha-icon').evaluateAll(icons=>icons.every(icon=>HP_ICONS[icon.icon])),
       'A showcase icon is missing from the offline build.');
+    const editor=page.locator('#example homepulse-card-editor');
+    assert.equal(await editor.locator('[data-go="item"]').count(),showcase.config.groups[1].items.length);
+    assert.ok(await editor.locator('ha-icon').evaluateAll(icons=>icons.every(icon=>HP_ICONS[icon.icon])));
     await page.evaluate(()=>document.fonts.ready);
-    await card.locator('ha-card').screenshot({path:png,animations:'disabled',omitBackground:true});
+    await page.locator('#example').screenshot({path:png,animations:'disabled',omitBackground:true});
     writeFileSync('README.md',readme.replace(marker,'<!-- preview-digest: '+digest()+' -->'));
     console.log('Updated',png);
   } finally {await browser.close();}

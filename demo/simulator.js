@@ -22,7 +22,7 @@
   const printerPower=printer.hold_action.entity;
   const key='homepulse:'+base[0].entity;
   let cfg=structuredClone(HP_FIXTURE.config), states=structuredClone(HP_FIXTURE.states);
-  let mode='run', selected='1:0', clock, toast, yamlDirty=false;
+  let mode='run', selected=null, clock, toast, yamlDirty=false;
   const notes = txt=>{
     $('#last').textContent=txt;
     $('#live').textContent=txt;
@@ -177,7 +177,7 @@
   const sample=$('#sample').attachShadow({mode:'open'});
   function showSample(){
     const node=card.shadowRoot.querySelector('[data-item="'+selected+'"]');
-    $('#sample').hidden=!node;
+    $('#sample').hidden=!node || mode!=='edit';
     if(!node || mode!=='edit')return;
     const css=card.shadowRoot.querySelector('style').cloneNode(true);
     const frame=document.createElement('ha-card');
@@ -191,15 +191,15 @@
     frame.append(clone);
     sample.replaceChildren(css,frame);
   }
-  function choose({groupIndex:g,itemIndex:i},fromCard=false){
-    selected=g+':'+i;
-    if (fromCard) editor.selectItem(g,i);
+  card.addEventListener('hp-select',({detail})=>{
+    editor.selectItem(detail.groupIndex,detail.itemIndex);
+    if(matchMedia('(max-width:785px)').matches) $('#edit-panel').scrollIntoView({block:'start'});
+  });
+  editor.addEventListener('hp-editor-select',({detail})=>{
+    selected=detail.scope==='item'?detail.groupIndex+':'+detail.itemIndex:null;
     card.highlight(selected);
     showSample();
-    if(fromCard && matchMedia('(max-width:785px)').matches) $('#edit-panel').scrollIntoView({block:'start'});
-  }
-  card.addEventListener('hp-select',e=>choose(e.detail,true));
-  editor.addEventListener('hp-editor-select',e=>choose(e.detail));
+  });
   const size = new ResizeObserver(()=>{
     const el=card.shadowRoot.querySelector('ha-card');
     const w=el.offsetWidth,h=el.offsetHeight;
@@ -248,8 +248,7 @@
     }
     card.editMode=next==='edit';
     if(next==='edit') {
-      const [g,i]=selected.split(':').map(Number);
-      editor.selectItem(g,i);
+      if(card.closed.size){card.closed.clear();render(false);}
       card.highlight(selected);
       showSample();
     }
@@ -274,7 +273,7 @@
     const old=cfg;
     try{
       cfg=validate(YAML.parse(code.value,{maxAliasCount:10,uniqueKeys:true}));
-      selected='0:0';render();save();resetCode();feedback('Kortet er opdateret.');
+      selected=null;editor.styleScope=editor.panel=null;render();editor.render();save();resetCode();feedback('Kortet er opdateret.');
     }catch(err){
       cfg=old;render();feedback('Kunne ikke indlæse opsætningen. '+err.message,true);
     }
@@ -298,8 +297,8 @@
   $('#reset').onclick=()=>dialog('Nulstil demoen?','Ændringer i kortet og demotilstandene bliver erstattet af den oprindelige opsætning.',[
     ['Annuller',()=>{}],['Nulstil',()=>{
       cfg=structuredClone(HP_FIXTURE.config);
-      selected='1:0';yamlDirty=false;
-      card.closed.clear();render();scene('home');save();switchMode('run');notes('Demoen er nulstillet.');
+      selected=null;editor.styleScope=editor.panel=null;yamlDirty=false;
+      card.closed.clear();render();editor.render();scene('home');save();switchMode('run');notes('Demoen er nulstillet.');
     }]
   ]);
   try {

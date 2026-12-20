@@ -5,11 +5,22 @@ const units = (raw, fallback, min, max) => {
 };
 const hpKeys = ['entity', 'secondary_entity', 'secondary2_entity'];
 
+function hpBackground(config) {
+  const color = config.background_color;
+  return {
+    color: typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? color : null,
+    opacity: Math.round(units(config.background_opacity,100,0,100))
+  };
+}
+
+const hpTint = (color, opacity) => opacity === 100 ? color : `color-mix(in srgb,${color} ${opacity}%,transparent)`;
+
 // Inherit each field independently. Never copy inherited values back to the saved button.
 function hpStyle(item, config, group) {
   const style = Object.create(null);
   for (const source of [config.style, group?.style, item?.style]) {
     for (const [key,value] of Object.entries(source || {})) {
+      if (Array.isArray(value)) continue;
       if (key.endsWith('_color') ? /^#[0-9a-f]{6}$/i.test(value) : hpNumber(value) != null) {
         style[key] = value;
       }
@@ -45,8 +56,8 @@ function hpGap(config, group, fallback) {
 }
 
 const hpSides = ['top','right','bottom','left'];
-function applyAppearance(box, item, config, group) {
-  const s = hpStyle(item, config, group), light = item.kind === 'light';
+function applyAppearance(box, item, s) {
+  const light = item.kind === 'light';
   const values = {
     name: ['name_size',13,9,36], second: ['secondary_size',12,9,36],
     icon: ['icon_size',light ? 18 : 22,12,96], pad: ['padding',8],
@@ -60,6 +71,17 @@ function applyAppearance(box, item, config, group) {
     if (/^#[0-9a-f]{6}$/i.test(s[key])) box.style.setProperty('--'+which+'-color',s[key]);
   }
   const tile = box.querySelector('.tile');
+  const fill = hpBackground(s);
+  if (fill.color || fill.opacity !== 100) {
+    tile.style.setProperty('--tile-fill',hpTint(fill.color || 'var(--surface)',fill.opacity));
+  }
+  if (light) {
+    const slider = box.querySelector('.slider');
+    slider.style.setProperty('--track-height',units(s.slider_height,11,2,24)+'px');
+    for (const [css,key] of [['fill','slider_color'],['rail','slider_rail_color'],['thumb','slider_thumb_color']]) {
+      if (s[key]) slider.style.setProperty('--'+css,s[key]);
+    }
+  }
   const margins = hpSides.map(side=>units(s['margin_'+side],0,0,64));
   // Keep the requested margins unless they would squeeze out the label on a narrow tile.
   for (const [i,side] of hpSides.entries()) {
@@ -79,7 +101,11 @@ function renderIcon(el, source) {
     img.alt = '';
     img.onerror = () => { if (el.contains(img)) renderIcon(el,'mdi:image-off-outline'); };
     img.src = path;
-    el.replaceChildren(img);
+    // Keep uploaded images in their original colours until the user chooses a tint.
+    const mask = document.createElement('span');
+    mask.className = 'image-mask';
+    mask.style.maskImage = 'url("' + img.src + '")';
+    el.replaceChildren(img,mask);
   } else {
     const icon = document.createElement('ha-icon');
     icon.icon = /^[a-z0-9_-]+:[a-z0-9_-]+$/i.test(path) ? path : 'mdi:help-circle-outline';
@@ -244,6 +270,13 @@ class HomePulseCard extends HTMLElement {
     const style = document.createElement('style');
     style.textContent = HP_CSS;
     const surface = this.surface = document.createElement('ha-card');
+    // Apply alpha to the fill alone. Gradient stops still follow live theme changes.
+    const {color,opacity} = hpBackground(config);
+    if (color || opacity !== 100) {
+      const tint = stop => hpTint(stop,opacity);
+      surface.style.background = color ? tint(color)
+        : `linear-gradient(145deg,${tint('var(--top)')},${tint('var(--base)')})`;
+    }
     surface.style.width = hpNumber(config.width)>0 ? Math.max(120,Number(config.width))+'px' : '100%';
     surface.style.height = hpNumber(config.height)>0 ? Math.max(100,Number(config.height))+'px' : 'auto';
     surface.classList.toggle('edit',!!this._editing);
@@ -281,15 +314,19 @@ class HomePulseCard extends HTMLElement {
           </button>
           ${light?`<input type="range" class="slider" min="1" max="100" step="1" data-light="${id}" hidden>`:''}
           </div>`;
-        const margins = applyAppearance(box,item,config,g);
+        const appearance = hpStyle(item,config,g);
+        const margins = applyAppearance(box,item,appearance);
         const px = key=>parseFloat(box.style.getPropertyValue('--'+key));
         minimum = Math.max(minimum,margins+Math.max(78,3*px('name'),3*px('second'),1.4*px('icon'),4*px('pad')));
         const tile = box.querySelector('.tile');
         tile.dataset.kind=item.kind || 'button';
         const entry = {item,button:box.querySelector('button'),slider:box.querySelector('input'),tile,
           name:box.querySelector('.name'),icon:box.querySelector('.icon'),state:box.querySelector('.state'),
-          extra:box.querySelector('.extra'),group:g.title};
-        if(entry.slider) entry.slider.disabled=!!this._editing;
+          extra:box.querySelector('.extra'),group:g.title,owners:[config,g,item]};
+        if (entry.slider) {
+          entry.slider.disabled=!!this._editing;
+          entry.transitionMs=units(appearance.transition_ms,100,0,500);
+        }
         this.entries.set(id,entry);
         grid.append(box);
       });
@@ -338,6 +375,7 @@ class HomePulseCard extends HTMLElement {
       // Ignore older brightness reports while dragging. Off or unavailable always wins.
       const d=e.dimming;
       if (!d || !m.brightness || (d.commit && !d.busy && d.value===d.sent && d.sent===m.brightness)) this.syncValue(e);
+      else this.updateColors(e,d.value);
       e.extra.replaceChildren(...m.lines.map(text=>{
         const line = document.createElement('div');
         line.textContent=text;
@@ -350,6 +388,12 @@ class HomePulseCard extends HTMLElement {
       if (e.slider) e.slider.setAttribute('aria-label',prefix+name+(da?' lysstyrke':' brightness'));
     }
   }
+  updateColors(e,number) {
+    const colors=hpResolveColors(e.owners,e.model.status,number);
+    e.state.style.color=colors.text || '';
+    e.icon.style.setProperty('--icon-color',colors.icon || '');
+    e.icon.classList.toggle('tinted',!!colors.icon);
+  }
   progress(e,n) {
     e.slider.style.setProperty('--progress',n+'%');
     e.slider.setAttribute('aria-valuetext',n+' %');
@@ -360,6 +404,7 @@ class HomePulseCard extends HTMLElement {
       e.dimming=null;
     }
     const m=e.model;
+    this.updateColors(e,m.numeric);
     e.state.textContent=m.value;
     e.state.hidden=!m.value;
     if (e.slider) {
@@ -374,6 +419,7 @@ class HomePulseCard extends HTMLElement {
     const pct=Number(slider.value);
     if (!e.dimming && pct===e.model.brightness) return;
     this.progress(e,pct);
+    this.updateColors(e,pct);
     e.state.textContent=pct+' %';
     const d=e.dimming ??= {};
     clearTimeout(d.timer);
@@ -395,7 +441,10 @@ class HomePulseCard extends HTMLElement {
       d.sent=d.value;
       d.busy=true;
       try {
-        await this._hass.callService('light','turn_on',{brightness_pct:d.sent},{entity_id:e.item.entity});
+        const entity_id=e.item.entity;
+        const data={brightness_pct:d.sent};
+        if (e.transitionMs>0 && hpSupportsTransition(this._hass.states[entity_id])) data.transition=e.transitionMs/1000;
+        await this._hass.callService('light','turn_on',data,{entity_id});
       } catch (error) {
         if (e.dimming!==d) return;
         if (d.value===d.sent) {
@@ -475,6 +524,7 @@ class HomePulseCard extends HTMLElement {
   }
 }
 
+if (!customElements.get('homepulse-colors')) customElements.define('homepulse-colors',HomePulseColorEditor);
 if (!customElements.get('homepulse-card-editor')) customElements.define('homepulse-card-editor',HomePulseEditor);
 if (!customElements.get('homepulse-card')) customElements.define('homepulse-card',HomePulseCard);
 window.customCards ??= [];

@@ -54,6 +54,39 @@ test('Rapid changes are coalesced and release immediately flushes only the last 
   expect(await calls(page)).toEqual([40,80,68]);
 });
 
+test('Native fades use the lamp feature flag, honour per-light opt-out and keep the last value',async({page})=>{
+  await setup(page);
+  for (const [features,duration,seconds] of [
+    [32,undefined,0.1], [36,200,0.2], [32,0,null], [4,200,null], [undefined,100,null]
+  ]) {
+    await page.locator('homepulse-card').evaluate((card,{features,duration})=>{
+      window.sent=[];
+      const cfg=structuredClone(card.cfg);
+      const light=cfg.groups[1].items[0];
+      if (duration!==undefined) light.style={transition_ms:duration};
+      else delete light.style;
+      const states=structuredClone(card.hass.states);
+      states[light.entity].attributes.supported_features=features;
+      card.hass={...card.hass,states,callService:async(...args)=>window.sent.push(args)};
+      card.setConfig(cfg);
+      window.moveToPct(40);
+      window.moveToPct(60);
+    },{features,duration});
+    const request=brightness_pct=>['light','turn_on',
+      seconds===null ? {brightness_pct} : {brightness_pct,transition:seconds},
+      {entity_id:'light.demo_kitchen'}];
+    await page.clock.runFor(110);
+    expect(await calls(page)).toEqual([request(40)]);
+    await page.clock.runFor(20);
+    expect(await calls(page)).toEqual([request(40),request(60)]);
+    await page.evaluate(()=>window.moveToPct(76));
+    await slider(page).dispatchEvent('change');
+    expect(await calls(page)).toEqual([request(40),request(60),request(76)]);
+    await page.clock.runFor(250);
+    expect(await calls(page)).toHaveLength(3);
+  }
+});
+
 test('Slow HA calls are serialised per slider and a final error restores the actual reading',async({page})=>{
   await setup(page);
   await page.locator('homepulse-card').evaluate(card=>{
