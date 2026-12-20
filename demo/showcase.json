@@ -1,0 +1,57 @@
+{
+  "config": {
+    "type": "custom:homepulse-card",
+    "language": "da",
+    "theme": "dark",
+    "card_margin": {"top": 10, "right": 12, "bottom": 12, "left": 12},
+    "style": {"name_size": 13, "secondary_size": 13, "icon_size": 24, "radius": 12},
+    "groups": [
+      {
+        "title": "Orangeriet",
+        "layout": "tiles",
+        "columns": 3,
+        "style": {"secondary_size": 19, "secondary_color": "#f0f5fb", "name_color": "#bcc8d5", "icon_size": 28, "min_height": 106},
+        "items": [
+          {"kind": "button", "entity": "sensor.demo_air_temp", "name": "Temperatur", "icon": "mdi:thermometer", "style": {"icon_color": "#ffc374"}},
+          {"kind": "button", "entity": "sensor.demo_air_humidity", "name": "Luftfugtighed", "icon": "mdi:water-percent", "style": {"icon_color": "#81caff"}},
+          {"kind": "button", "entity": "sensor.demo_soil", "name": "Jordfugtighed", "icon": "mdi:sprout", "style": {"icon_color": "#99dfb5"}}
+        ]
+      },
+      {
+        "title": "Vækstlys",
+        "layout": "lights",
+        "columns": 1,
+        "style": {"name_size": 14, "min_height": 58, "icon_size": 22, "icon_gap": 7},
+        "items": [
+          {"kind": "light", "entity": "light.demo_basil", "name": "Basilikum", "icon": "mdi:leaf"},
+          {"kind": "light", "entity": "light.demo_chilli", "name": "Chiliplanter", "icon": "mdi:chili-medium"},
+          {"kind": "light", "entity": "light.demo_lemon", "name": "Citrontræ", "icon": "mdi:fruit-citrus"}
+        ]
+      },
+      {
+        "title": "Vanding og ventilation",
+        "layout": "tiles",
+        "columns": 4,
+        "style": {"icon_color": "#81caff", "secondary_color": "#a7d8ff", "min_height": 92},
+        "items": [
+          {"kind": "button", "entity": "sensor.demo_tank", "name": "Regnvand", "icon": "mdi:water"},
+          {"kind": "button", "entity": "sensor.demo_next_cycle", "name": "Vanding", "icon": "mdi:watering-can"},
+          {"kind": "button", "entity": "sensor.demo_skylight", "name": "Tagvindue", "icon": "mdi:window-open-variant", "style": {"icon_color": "#99dfb5", "secondary_color": "#99dfb5"}},
+          {"kind": "button", "entity": "switch.demo_fan", "name": "Ventilator", "icon": "mdi:fan", "tap_action": {"action": "toggle"}, "style": {"icon_color": "#99dfb5", "secondary_color": "#99dfb5"}}
+        ]
+      }
+    ]
+  },
+  "states": {
+    "sensor.demo_air_temp": {"state": "23.4", "attributes": {"unit_of_measurement": "°C"}},
+    "sensor.demo_air_humidity": {"state": "64", "attributes": {"unit_of_measurement": "%"}},
+    "sensor.demo_soil": {"state": "41", "attributes": {"unit_of_measurement": "%"}},
+    "light.demo_basil": {"state": "on", "attributes": {"brightness": 166}},
+    "light.demo_chilli": {"state": "on", "attributes": {"brightness": 214}},
+    "light.demo_lemon": {"state": "on", "attributes": {"brightness": 79}},
+    "sensor.demo_tank": {"state": "248", "attributes": {"unit_of_measurement": "L"}},
+    "sensor.demo_next_cycle": {"state": "Kl. 18.30"},
+    "sensor.demo_skylight": {"state": "Åbent"},
+    "switch.demo_fan": {"state": "on"}
+  }
+}

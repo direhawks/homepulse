@@ -6,9 +6,9 @@ const units = (raw, fallback, min, max) => {
 const hpKeys = ['entity', 'secondary_entity', 'secondary2_entity'];
 
 // Inherit each field independently. Never copy inherited values back to the saved button.
-function hpStyle(item, config) {
+function hpStyle(item, config, group) {
   const style = Object.create(null);
-  for (const source of [config.style, item.style]) {
+  for (const source of [config.style, group?.style, item?.style]) {
     for (const [key,value] of Object.entries(source || {})) {
       if (key.endsWith('_color') ? /^#[0-9a-f]{6}$/i.test(value) : hpNumber(value) != null) {
         style[key] = value;
@@ -28,9 +28,25 @@ function hpShowGroup(config, group) {
   return !!String(group.title || '').trim() && (group.show_title ?? config.show_group_titles ?? true);
 }
 
+// Keep original indices for editor selection. Empty groups consume neither space nor a column.
+function hpGroupRows(groups) {
+  const rows = [];
+  groups.forEach((g, index)=>{
+    if (!g.items.length) return;
+    const last = rows.at(-1);
+    if (g.half && last?.length===1 && groups[last[0]].half) last.push(index);
+    else rows.push([index]);
+  });
+  return rows;
+}
+
+function hpGap(config, group, fallback) {
+  return units(group.gap_after,units(config.group_gap,fallback,0,96),0,96);
+}
+
 const hpSides = ['top','right','bottom','left'];
-function applyAppearance(box, item, config) {
-  const s = hpStyle(item, config), light = item.kind === 'light';
+function applyAppearance(box, item, config, group) {
+  const s = hpStyle(item, config, group), light = item.kind === 'light';
   const values = {
     name: ['name_size',13,9,36], second: ['secondary_size',12,9,36],
     icon: ['icon_size',light ? 18 : 22,12,96], pad: ['padding',8],
@@ -181,9 +197,14 @@ class HomePulseCard extends HTMLElement {
     // HA can ask before the element has a parent or any measurable width.
     let rows = this.cfg && hpShowTitle(this.cfg) ? 1 : 0;
     for (const side of ['top','bottom']) rows += units(this.cfg?.card_margin?.[side],0,0,64) / 50;
-    for (const g of this.cfg?.groups || []) {
-      const cols = units(g.columns,g.layout==='lights'?1:4,1,8);
-      rows += (hpShowGroup(this.cfg,g) ? .7 : 0) + Math.ceil(g.items.length / cols)*(g.layout==='lights'?1.1:1.75)*(g.half ? .5 : 1);
+    const layout = hpGroupRows(this.cfg?.groups || []);
+    for (const [index,row] of layout.entries()) {
+      rows += Math.max(...row.map(gi=>{
+        const g=this.cfg.groups[gi];
+        const cols=units(g.columns,g.layout==='lights'?1:4,1,8);
+        return (hpShowGroup(this.cfg,g) ? .7 : 0) + Math.ceil(g.items.length / cols)*(g.layout==='lights'?1.1:1.75);
+      }));
+      if (index < layout.length-1) rows += hpGap(this.cfg,this.cfg.groups[row.at(-1)],9)/50;
     }
     return Math.max(1,Math.ceil(rows));
   }
@@ -233,10 +254,10 @@ class HomePulseCard extends HTMLElement {
     }
     surface.append(main);
     if (hpShowTitle(config)) {
-      main.innerHTML = `<header><ha-icon icon="mdi:home-variant-outline"></ha-icon><span>${esc(config.title)}</span><span class="count"></span></header>`;
+      main.innerHTML = `<header><ha-icon icon="mdi:home-variant-outline"></ha-icon><span>${esc(config.title)}</span></header>`;
     }
-    config.groups.forEach((g,gi)=>{
-      if (!g.items.length) return;
+    const renderGroup = gi=>{
+      const g = config.groups[gi];
       const section = document.createElement('section');
       if (g.half) section.classList.add('half');
       const rows = g.layout==='lights';
@@ -245,7 +266,7 @@ class HomePulseCard extends HTMLElement {
       const open = !this.closed.has(gi);
       const cols = Math.round(units(g.columns,rows?1:4,1,8));
       section.innerHTML = (show ? `<button type="button" class="cap" data-group="${gi}" aria-expanded="${open}">
-        <span>${esc(g.title)}</span><span class="count"></span><ha-icon icon="mdi:chevron-down"></ha-icon></button>`:'')+
+        <span>${esc(g.title)}</span><ha-icon icon="mdi:chevron-down"></ha-icon></button>`:'')+
         `<div class="group" data-cols="${cols}" ${open?'':'hidden'}><div class="items ${rows?'rows':''}"></div></div>`;
       const grid = section.querySelector('.items');
       let minimum = 78;
@@ -260,21 +281,37 @@ class HomePulseCard extends HTMLElement {
           </button>
           ${light?`<input type="range" class="slider" min="1" max="100" step="1" data-light="${id}" hidden>`:''}
           </div>`;
-        const margins = applyAppearance(box,item,config);
+        const margins = applyAppearance(box,item,config,g);
         const px = key=>parseFloat(box.style.getPropertyValue('--'+key));
         minimum = Math.max(minimum,margins+Math.max(78,3*px('name'),3*px('second'),1.4*px('icon'),4*px('pad')));
         const tile = box.querySelector('.tile');
         tile.dataset.kind=item.kind || 'button';
         const entry = {item,button:box.querySelector('button'),slider:box.querySelector('input'),tile,
           name:box.querySelector('.name'),icon:box.querySelector('.icon'),state:box.querySelector('.state'),
-          extra:box.querySelector('.extra'),group:g.title, index:gi};
+          extra:box.querySelector('.extra'),group:g.title};
         if(entry.slider) entry.slider.disabled=!!this._editing;
         this.entries.set(id,entry);
         grid.append(box);
       });
       grid.dataset.minimum=minimum;
-      main.append(section);
-    });
+      return section;
+    };
+    for (const row of hpGroupRows(config.groups)) {
+      const first=config.groups[row[0]];
+      let block;
+      if (first.half) {
+        block=document.createElement('div');
+        block.className='pair';
+        const between=hpGap(config,first,null);
+        if (row.length===2 && between!=null) block.style.setProperty('--between',between+'px');
+        block.append(...row.map(renderGroup));
+      } else {
+        block=renderGroup(row[0]);
+      }
+      const after=hpGap(config,config.groups[row.at(-1)],null);
+      if (after!=null) block.style.setProperty('--after',after+'px');
+      main.append(block);
+    }
     if (!this.entries.size) {
       main.insertAdjacentHTML('beforeend','<div class="empty">'+(this.lang==='da'?'Tilføj en knap i kortets editor.':'Add a button in the card editor.')+'</div>');
     }
@@ -289,12 +326,10 @@ class HomePulseCard extends HTMLElement {
   refresh(previous,clock=false) {
     const states = this._hass?.states || {};
     const da = this.lang==='da';
-    let changed = !previous;
     for(const e of this.entries.values()) {
       const i=e.item;
       if (clock && i.kind!=='printer') continue;
       if (previous && hpKeys.every(k=>previous[i[k]]===states[i[k]])) continue;
-      changed=true;
       const m = e.model = model(i,states,this.lang);
       const name = i.name || states[i.entity]?.attributes?.friendly_name || i.entity || (da?'Knap':'Button');
       e.tile.dataset.tone=m.tone;
@@ -314,22 +349,6 @@ class HomePulseCard extends HTMLElement {
       if (i.kind==='light' || i.kind==='camera') e.button.setAttribute('aria-pressed',String(m.on));
       if (e.slider) e.slider.setAttribute('aria-label',prefix+name+(da?' lysstyrke':' brightness'));
     }
-    if (!changed) return;
-    const all=[...this.entries.values()];
-    const byKind=(list,k)=>list.filter(e=>e.item.kind===k);
-    const lights = byKind(all,'light');
-    const summary = this.shadowRoot.querySelector('header .count');
-    if (summary) {
-      summary.hidden=!lights.length;
-      summary.textContent=new Set(lights.filter(e=>e.model.on).map(e=>e.item.entity)).size+(da?' lys tændt':' lights on');
-    }
-    this.shadowRoot.querySelectorAll('[data-group]').forEach(b=>{
-      const list=all.filter(e=>e.index===Number(b.dataset.group)), ls=byKind(list,'light'), cams=byKind(list,'camera');
-      const active=a=>a.filter(e=>e.model.on).length;
-      b.querySelector('.count').textContent=ls.length ? active(ls)+(da?' af ':' of ')+ls.length+(da?' tændt':' on')
-        : cams.length ? active(cams)+(da?' private':' private')
-        : list.length+(da?(list.length===1?' enhed':' enheder'):(list.length===1?' device':' devices'));
-    });
   }
   progress(e,n) {
     e.slider.style.setProperty('--progress',n+'%');

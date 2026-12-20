@@ -1,5 +1,12 @@
 # HomePulse
 
+## 1.2.0
+
+- Rename existing groups and show or hide their names in the Group tab. Group headings now show only the name and collapse arrow.
+- Choose Selected group under Style to set defaults for its buttons. A button can still override any individual field.
+- Set the gap between groups on the Card tab or override the distance to the next group on the Group tab. The same setting works side by side and when stacked.
+- Refresh the README with a fictional greenhouse and simulated sensors.
+
 ## 1.1.0
 
 - Set typography, colours, icon size, margins and spacing for all buttons. Override individual fields on a button and reset each one independently.

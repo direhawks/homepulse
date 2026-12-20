@@ -139,16 +139,141 @@ test('Group names can follow the card or override either global visibility setti
   await field(page,'show_group_titles').uncheck();
   await expect(caps).toHaveCount(0);
   await expect(control(page,'1:0')).toBeVisible();
+  await tab(page,'group');
   await field(page,'group.show_title').selectOption('true');
   await expect(caps).toHaveCount(1);
   await expect(first).toContainText('Stuen');
   await field(page,'group.show_title').selectOption('false');
+  await tab(page,'layout');
   await field(page,'show_group_titles').check();
   await expect(caps).toHaveCount(5);
   await expect(first).toHaveCount(0);
+  await tab(page,'group');
   await field(page,'group.show_title').selectOption('');
   await expect(first).toContainText('Stuen');
   expect(await card(page).evaluate(c=>c.cfg.groups[1].show_title)).toBeUndefined();
+});
+
+test('A saved group can be renamed, hidden and restored after reloading the editor', async ({page}) => {
+  const picker = editor(page).locator('#group');
+  const name = field(page,'group.title');
+  const title = card(page).locator('[data-group="1"]');
+  await tab(page,'group');
+  await name.fill('Musik & <b>film</b>');
+  await expect(title).toHaveText('Musik & <b>film</b>');
+  await expect(title.locator('b')).toHaveCount(0);
+  await field(page,'group.show_title').selectOption('false');
+  await expect(title).toHaveCount(0);
+  await expect(control(page,'1:0')).toBeVisible();
+  await page.reload();
+  await page.locator('#edit').click();
+  await picker.selectOption('2');
+  await tab(page,'group');
+  await picker.selectOption('1');
+  await expect(picker.locator('option:checked')).toHaveText('Musik & <b>film</b>');
+  await expect(name).toHaveValue('Musik & <b>film</b>');
+  await expect(field(page,'group.show_title')).toHaveValue('false');
+  await name.fill('Musikrum');
+  await expect(title).toHaveCount(0);
+  await field(page,'group.show_title').selectOption('true');
+  await expect(title).toHaveText('Musikrum');
+  await command(page,'duplicate-group');
+  await expect(name).toBeFocused();
+  await name.fill('Musikrum 2');
+  await expect(title).toHaveText('Musikrum');
+  await expect(card(page).locator('[data-group="2"]')).toHaveText('Musikrum 2');
+});
+
+test('Group styles inherit only global defaults and preserve button overrides on reset', async ({page}) => {
+  const first = control(page,'1:0'), peer = control(page,'1:1'), other = control(page,'2:0');
+  const groupStyle = () => card(page).evaluate(c=>c.cfg.groups[1].style);
+  await tab(page,'style');
+  await scope(page,'global');
+  await field(page,'style.margin_top').fill('7');
+  await field(page,'style.name_size').fill('15');
+  await scope(page,'item');
+  await field(page,'style.name_size').fill('19');
+  await scope(page,'group');
+  await expect(field(page,'style.name_size')).toHaveValue('15');
+  await field(page,'style.name_size').fill('16');
+  await field(page,'style.margin_top').fill('0');
+  await field(page,'style.icon_color').fill('#335577');
+  expect(await groupStyle()).toEqual({name_size:16,margin_top:0,icon_color:'#335577'});
+  await expect(first.locator('.name')).toHaveCSS('font-size','19px');
+  await expect(peer.locator('.name')).toHaveCSS('font-size','16px');
+  await expect(other.locator('.name')).toHaveCSS('font-size','15px');
+  await expect(first.locator('.icon')).toHaveCSS('color','rgb(51, 85, 119)');
+  await editor(page).locator('#group').selectOption('2');
+  await expect(editor(page).locator('[data-scope=group]')).toHaveAttribute('aria-pressed','true');
+  await expect(field(page,'style.margin_top')).toHaveValue('7');
+  await field(page,'style.name_size').fill('21');
+  await editor(page).locator('#group').selectOption('1');
+  await expect(field(page,'style.margin_top')).toHaveValue('0');
+  await command(page,'reset-margin_top');
+  await expect(field(page,'style.margin_top')).toHaveValue('7');
+  await scope(page,'global');
+  await field(page,'style.name_size').fill('14');
+  await scope(page,'group');
+  await command(page,'reset-style');
+  expect(await groupStyle()).toBeUndefined();
+  await expect(first.locator('.name')).toHaveCSS('font-size','19px');
+  await expect(peer.locator('.name')).toHaveCSS('font-size','14px');
+  await expect(other.locator('.name')).toHaveCSS('font-size','21px');
+  await scope(page,'item');
+  await command(page,'reset-name_size');
+  await expect(first.locator('.name')).toHaveCSS('font-size','14px');
+});
+
+test('Empty groups can be styled before adding their first button', async ({page}) => {
+  await command(page,'add-group');
+  await expect(field(page,'group.title')).toBeFocused();
+  await field(page,'group.title').fill('Atelier');
+  await command(page,'group-style');
+  await expect(editor(page).locator('[data-scope=group]')).toHaveAttribute('aria-pressed','true');
+  await field(page,'style.icon_size').fill('28');
+  await command(page,'add-item');
+  await field(page,'name').fill('Pensler');
+  const added = card(page).locator('.control').filter({hasText:'Pensler'});
+  await expect(added.locator('.icon ha-icon')).toHaveCSS('width','28px');
+  await tab(page,'style');
+  await expect(field(page,'style.icon_size')).toHaveValue('28');
+  await field(page,'style.icon_size').fill('23');
+  await command(page,'reset-icon_size');
+  await expect(field(page,'style.icon_size')).toHaveValue('28');
+  await expect(control(page,'1:0').locator('.icon ha-icon')).toHaveCSS('width','18px');
+});
+
+test('Group spacing accepts zero, keeps per-group overrides, and returns to automatic spacing', async ({page}) => {
+  const gap = field(page,'group_gap'), after = field(page,'group.gap_after');
+  const config = () => card(page).evaluate(c=>[c.cfg.group_gap,c.cfg.groups[1].gap_after,c.cfg.groups[2].gap_after]);
+  const spacing = () => card(page).evaluate(c=>{
+    const [left,right] = [...c.shadowRoot.querySelector('.pair').children].map(el=>el.getBoundingClientRect());
+    return right.left - left.right;
+  });
+  const automatic = await spacing();
+  await tab(page,'layout');
+  await expect(gap).toHaveAttribute('placeholder','Auto');
+  await gap.fill('18');
+  expect(await spacing()).toBe(18);
+  await tab(page,'group');
+  await expect(after).toHaveAttribute('placeholder','18');
+  await after.fill('0');
+  expect(await config()).toEqual([18,0,undefined]);
+  expect(await spacing()).toBe(0);
+  await editor(page).locator('#group').selectOption('2');
+  await expect(after).toHaveValue('');
+  await after.fill('12');
+  await editor(page).locator('#group').selectOption('1');
+  await expect(after).toHaveValue('0');
+  await command(page,'clear-group.gap_after');
+  expect(await config()).toEqual([18,undefined,12]);
+  expect(await spacing()).toBe(18);
+  await tab(page,'layout');
+  await gap.fill('0');
+  expect(await config()).toEqual([0,undefined,12]);
+  await command(page,'clear-group_gap');
+  expect(await config()).toEqual([undefined,undefined,12]);
+  expect(await spacing()).toBe(automatic);
 });
 
 test('Card margins start at zero and the optional card title can be enabled or hidden', async ({page}) => {
@@ -232,7 +357,7 @@ test('Invalid data never replaces the last valid action, and gestures remain sep
 
 test('At phone widths the editor fits without horizontal scrolling on each panel', async ({page}) => {
   await page.setViewportSize({width:360,height:800});
-  for (const id of ['item','style','actions','layout']) {
+  for (const id of ['item','group','style','actions','layout']) {
     await tab(page, id);
     const section = editor(page).locator('section');
     await expect(section).toBeVisible();

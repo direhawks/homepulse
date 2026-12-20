@@ -11,9 +11,14 @@ const html = 'dist/homepulse-demo.html';
 const fixture=JSON.parse(readFileSync('demo/fixture.json','utf8'));
 assert.ok(readFileSync(html,'utf8').includes('const HP_FIXTURE='+JSON.stringify(fixture)+','));
 assert.ok(Object.keys(fixture.states).every(key=>key.split('.')[1].startsWith('demo_')));
+// The public README uses its own fictional greenhouse, independent of the test dashboard.
+const showcase=JSON.parse(readFileSync('demo/showcase.json','utf8'));
+const items=showcase.config.groups.flatMap(group=>group.items);
+assert.ok(Object.keys(showcase.states).every(key=>key.split('.')[1].startsWith('demo_')));
+assert.ok(items.every(item=>Object.hasOwn(showcase.states,item.entity)));
 const png='assets/homepulse.png';
 const readme=readFileSync('README.md','utf8');
-const digest=()=>createHash('sha256').update(readFileSync(html)).update(readFileSync(png)).digest('hex');
+const digest=()=>createHash('sha256').update(readFileSync(html)).update(JSON.stringify(showcase)).update(readFileSync(png)).digest('hex');
 const marker=/<!-- preview-digest: (?:pending|[0-9a-f]{64}) -->/;
 assert.match(readme,marker);
 assert.ok(readme.includes('src="'+png+'"'));
@@ -26,8 +31,13 @@ if(process.argv.includes('--check')){
     const page=await browser.newPage({viewport:{width:1250,height:1200},deviceScaleFactor:1.5,colorScheme:'dark'});
     await page.goto(pathToFileURL(resolve(html)).href);
     const card=page.locator('homepulse-card');
-    const expected=fixture.config.groups.reduce((n,g)=>n+g.items.length,0);
-    assert.equal(await card.locator('[data-item]').count(),expected);
+    await card.evaluate((el,{config,states})=>{
+      el.hass={...el.hass,states};
+      el.setConfig(config);
+    },showcase);
+    assert.equal(await card.locator('[data-item]').count(),items.length);
+    assert.ok(await card.locator('ha-icon').evaluateAll(icons=>icons.every(icon=>HP_ICONS[icon.icon])),
+      'A showcase icon is missing from the offline build.');
     await page.evaluate(()=>document.fonts.ready);
     await card.locator('ha-card').screenshot({path:png,animations:'disabled',omitBackground:true});
     writeFileSync('README.md',readme.replace(marker,'<!-- preview-digest: '+digest()+' -->'));

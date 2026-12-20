@@ -44,7 +44,7 @@ test('Old default headings disappear on upgrade, custom headings and explicit ch
     if (visible) {
       await expect(c.locator('header')).toContainText(title);
       await expect(c.locator('header ha-icon')).toHaveCSS('width','22px');
-      await expect(c.locator('header .count')).toHaveText('9 lys tændt');
+      await expect(c.locator('header')).toHaveText(title);
     }
   }
 });
@@ -73,6 +73,63 @@ test('Hiding headings reopens collapsed groups and preserves their names and acc
   await expect(c.locator('[data-group="1"]')).toHaveAttribute('aria-expanded','true');
   await expect(c.locator('.cap')).toHaveCount(5);
   await expect(first).toBeVisible();
+});
+
+test('Group headings only show their names through state changes and collapse',async({page})=>{
+  const c=card(page);
+  const titles=['Stuen','Værelse','Udendørs','Andre','Enheder','Kameraer'];
+  for(const scene of ['away','evening','home']){
+    await page.locator('[data-scene="'+scene+'"]').click();
+    await c.locator('[data-group="5"]').click();
+    await expect(c.locator('.cap')).toHaveText(titles);
+    await expect(c.locator('.count')).toHaveCount(0);
+    await expect(c.locator('[data-group="5"]')).toHaveAccessibleName('Enheder');
+  }
+});
+
+test('Group spacing follows the next visible group across columns, mobile and hidden titles',async({page})=>{
+  const c=card(page);
+  for(const width of [492,320]){
+    await c.evaluate((el,width)=>{
+      const cfg=structuredClone(el.cfg);
+      cfg.width=width;
+      cfg.group_gap=18;
+      cfg.groups[0].gap_after=0;
+      cfg.groups[1].gap_after=24;
+      cfg.groups[1].show_title=false;
+      cfg.groups[2].gap_after=31;
+      cfg.groups.at(-1).gap_after=96;
+      el.setConfig(cfg);
+    },width);
+    const gaps=()=>c.evaluate(el=>{
+      const root=el.shadowRoot, boxes=[...root.querySelectorAll('section')].map(e=>e.getBoundingClientRect());
+      const [a,b,c,d,e,f,g]=boxes;
+      const distance=(first,next)=>next.top===first.top?next.left-first.right:next.top-first.bottom;
+      return [b.top-a.bottom,distance(b,c),d.top-Math.max(b.bottom,c.bottom),
+        distance(d,e), f.top-Math.max(d.bottom,e.bottom),g.top-f.bottom,
+        root.querySelector('main').getBoundingClientRect().bottom-g.bottom].map(Math.round);
+    });
+    await expect.poll(gaps).toEqual([0,24,31,18,18,18,0]);
+    await c.locator('[data-group="5"]').click();
+    expect(await gaps()).toEqual([0,24,31,18,18,18,0]);
+    await c.locator('[data-group="5"]').click();
+  }
+});
+
+test('Empty groups add no space and do not break a pair or the original button indices',async({page})=>{
+  const c=card(page);
+  await c.evaluate(el=>{
+    const cfg=structuredClone(el.cfg);
+    cfg.width=492;
+    cfg.groups=[cfg.groups[1],{items:[],gap_after:96},cfg.groups[2],{items:[]}];
+    cfg.group_gap=0;
+    el.setConfig(cfg);
+  });
+  await expect(c.locator('section')).toHaveCount(2);
+  await expect(button(page,'2:0')).toBeVisible();
+  const rects=await c.locator('section').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
+  expect(rects[0].right).toBeCloseTo(rects[1].left);
+  expect(rects[0].top).toBe(rects[1].top);
 });
 
 test('Card margins surround all groups and Masonry uses the remaining content width',async({page})=>{
@@ -112,6 +169,28 @@ test('Global style applies field by field across groups and respects explicit ze
   await expect(button(page,'1:0').locator('.icon ha-icon')).toHaveCSS('width','30px');
   await expect(button(page,'1:1').locator('.name')).toHaveCSS('font-size','17px');
   expect(await c.evaluate(el=>el.cfg.groups[1].items[1].style)).toBeUndefined();
+});
+
+test('Button, group and global styles remain separate when applied in different combinations',async({page})=>{
+  const c=card(page);
+  await c.evaluate(el=>{
+    const cfg=structuredClone(el.cfg);
+    cfg.style={icon_size:20,secondary_size:13,name_color:'#1188ff',gap:6};
+    cfg.groups[1].style={icon_size:28,secondary_size:16,gap:0};
+    cfg.groups[1].items[0].style={icon_size:34};
+    cfg.groups[5].style={name_color:'#f8cc44',secondary_size:14};
+    el.setConfig(cfg);
+  });
+  for(const [id,icon,second,gap,color] of [
+    ['1:0',34,16,0,'rgb(17, 136, 255)'],['1:1',28,16,0,'rgb(17, 136, 255)'],
+    ['2:0',20,13,6,'rgb(17, 136, 255)'],['5:0',20,14,6,'rgb(248, 204, 68)']
+  ]) {
+    const b=button(page,id);
+    await expect(b.locator('.icon ha-icon')).toHaveCSS('width',icon+'px');
+    await expect(b.locator('.state')).toHaveCSS('font-size',second+'px');
+    await expect(b.locator('.labels')).toHaveCSS('gap',gap+'px');
+    await expect(b.locator('.name')).toHaveCSS('color',color);
+  }
 });
 
 test('Maximum icon, fonts and margins keep readable controls on a narrow column',async({page})=>{
@@ -179,7 +258,7 @@ test('Brightness goes live before release and HA updates preserve the active sli
 test('A tap toggles a light once, a hold shows info without switching it',async({page})=>{
   const light=button(page,'1:0');
   await light.click();await expect(light).toContainText('Slukket');
-  await expect(card(page).locator('[data-group="1"]')).toContainText('3 af 4 tændt');
+  await expect(card(page).locator('[data-group="1"]')).toHaveText('Stuen');
   await light.click({delay:620});
   await expect(page.locator('#modal')).toBeVisible();
   await expect(page.locator('#dialog-txt')).toContainText('light.demo_kitchen');
@@ -212,7 +291,7 @@ test('Camera privacy wins over detection and system faults never look healthy',a
   await expect(camera).toContainText('Personfilter fra');
   await camera.click();
   await expect(camera).toContainText('Privat');
-  await expect(card(page).locator('[data-group="6"]')).toContainText('3 private');
+  await expect(card(page).locator('[data-group="6"]')).toHaveText('Kameraer');
   await page.locator('#detection').selectOption('unavailable');
   await expect(camera).toContainText('Ukendt');
   await page.locator('#health').selectOption('warning');
@@ -281,7 +360,7 @@ test('Collapse and restore groups while a scenario changes, then switch the alar
   await c.locator('[data-group="1"]').click();
   await expect(button(page,'1:0')).toBeHidden();
   await page.locator('[data-scene=away]').click();
-  await expect(c.locator('[data-group="1"]')).toContainText('0 af 4 tændt');
+  await expect(c.locator('[data-group="1"]')).toHaveText('Stuen');
   await expect(button(page,'0:1')).toContainText('Til');
   await button(page,'0:1').click();
   await expect(button(page,'0:1')).toContainText('Fra');
