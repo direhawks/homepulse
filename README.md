@@ -6,7 +6,7 @@ A Home Assistant dashboard card for controlling lights and devices and checking 
 
 *A fictional greenhouse using simulated readings. See the [example configuration](demo/showcase.json).*
 
-<!-- preview-digest: 57c52c9453fc863886394b8bfc8c553adcc2d373d4162d011edac5d55d7b961b -->
+<!-- preview-digest: d725d5b2cf1393ee91e242319f79298ddca23c7830d04b24dd0af55cba6b41e1 -->
 
 ## Installation
 
@@ -22,7 +22,9 @@ Add **HomePulse** in the dashboard editor. Leave width and height on Auto to fit
 
 Each button inherits settings from its group, then the card. Use ↺ to reset a single field.
 
-**States and thresholds** lets you choose an icon (`icon_source`), icon tint (`icon`) and text colour (`text`) independently. Pick an icon, enter an HA icon name or `/local/` path, or upload a PNG, JPEG or WebP up to 4 MB. The highest matching numeric minimum wins for each field. Without a matching icon rule the button keeps its usual icon.
+**States and thresholds** lets you set display text (`label`), an icon (`icon_source`), icon tint (`icon`) and text colour (`text`) independently. Use `On · {value}` to keep a light's brightness visible. The underlying HA state stays unchanged. The highest matching numeric minimum wins for each field.
+
+Pick an icon, enter an HA icon name or `/local/` path, or upload a PNG, JPEG or WebP up to 4 MB. Without a matching icon rule the button keeps its usual icon.
 
 **Card background** uses the EcoPulse gradient. Buttons and light rows match its translucent statistics panels. Choose a colour directly or enter a HEX value, then adjust opacity (0–100%). **Reset to default** restores the background and leaves other settings alone. Under **Button background and opacity**, groups and individual buttons can return to their inherited settings.
 
@@ -66,8 +68,8 @@ groups:
           action: toggle
         style:
           state_colors:
-            - {state: "on", icon_source: "mdi:water", text: "#99dfb5"}
-            - {state: "off", icon_source: "mdi:water-off", text: "#f39591"}
+            - {state: "on", label: "Watering", icon_source: "mdi:water", text: "#99dfb5"}
+            - {state: "off", label: "Idle", icon_source: "mdi:water-off", text: "#f39591"}
 ```
 
 Replace the example IDs with your own.

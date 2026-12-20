@@ -372,6 +372,7 @@ class HomePulseCard extends HTMLElement {
       const name = i.name || states[i.entity]?.attributes?.friendly_name || i.entity || (da?'Knap':'Button');
       e.tile.dataset.tone=m.tone;
       e.name.textContent=name;
+      e.accessibleName=e.group ? e.group+' · '+name : name;
       // Ignore older brightness reports while dragging. Off or unavailable always wins.
       const d=e.dimming;
       if (!d || !m.brightness || (d.commit && !d.busy && d.value===d.sent && d.sent===m.brightness)) this.syncValue(e);
@@ -382,14 +383,18 @@ class HomePulseCard extends HTMLElement {
         return line;
       }));
       e.extra.hidden = !m.lines.length;
-      const prefix=e.group?e.group+' · ':'';
-      e.button.setAttribute('aria-label',[prefix+name,m.value,...m.lines].filter(Boolean).join(', '));
       if (i.kind==='light' || i.kind==='camera') e.button.setAttribute('aria-pressed',String(m.on));
-      if (e.slider) e.slider.setAttribute('aria-label',prefix+name+(da?' lysstyrke':' brightness'));
+      if (e.slider) e.slider.setAttribute('aria-label',e.accessibleName+(da?' lysstyrke':' brightness'));
     }
   }
-  applyRules(e,number) {
-    const rule=hpResolveColors(e.owners,e.model.status,number);
+  applyRules(e,brightness) {
+    const rule=hpResolveRules(e.owners,e.model.status,brightness ?? e.model.numeric);
+    // Display labels never change the raw state, numeric thresholds or actions.
+    const original=brightness==null ? e.model.value : brightness+' %';
+    const label=rule.label ? rule.label.replaceAll('{value}',()=>original) : original;
+    e.state.textContent=label;
+    e.state.hidden=!label;
+    e.button.setAttribute('aria-label',[e.accessibleName,label,...e.model.lines].filter(Boolean).join(', '));
     renderIcon(e.icon,rule.icon_source || e.model.icon);
     e.state.style.color=rule.text || '';
     e.icon.style.setProperty('--icon-color',rule.icon || '');
@@ -405,9 +410,7 @@ class HomePulseCard extends HTMLElement {
       e.dimming=null;
     }
     const m=e.model;
-    this.applyRules(e,m.numeric);
-    e.state.textContent=m.value;
-    e.state.hidden=!m.value;
+    this.applyRules(e);
     if (e.slider) {
       e.slider.hidden=!m.brightness;
       e.slider.value=m.brightness || 1;
@@ -421,7 +424,6 @@ class HomePulseCard extends HTMLElement {
     if (!e.dimming && pct===e.model.brightness) return;
     this.progress(e,pct);
     this.applyRules(e,pct);
-    e.state.textContent=pct+' %';
     const d=e.dimming ??= {};
     clearTimeout(d.timer);
     d.value=pct;

@@ -11,7 +11,7 @@ class HomePulseColorEditor extends HTMLElement {
       if (e.target.matches('[data-new]')) {
         e.preventDefault();
         this.add(e.target.closest('details'));
-      } else if (e.target.matches('[data-icon-source]')) {
+      } else if (e.target.matches('[data-icon-source],[data-label]')) {
         // Commit through the native change event, including its new baseline for clearing.
         e.preventDefault();
         e.target.blur();
@@ -33,6 +33,7 @@ class HomePulseColorEditor extends HTMLElement {
         return row.querySelector('[data-pick]').focus({preventScroll:true});
       }
       if (button.hasAttribute('data-reset-icon')) return this.save(row,'icon_source',null);
+      if (button.hasAttribute('data-reset-label')) return this.save(row,'label',null);
       if (button.hasAttribute('data-remove')) return this.save(row,null,null);
       const channel=button.closest('[data-channel]')?.dataset.channel;
       if (channel) this.save(row,channel,null);
@@ -90,10 +91,10 @@ class HomePulseColorEditor extends HTMLElement {
     if (numeric) rows.sort((a,b)=>a-b);
     const title=numeric?t('Grænseværdier','Thresholds'):t('Tilstande','States');
     const help=numeric
-      ? t('Ikon og farver gælder fra og med tallet. Hvert felt følger sin højeste opfyldte grænse.',
-          'Each icon and colour applies from its minimum. The highest matching minimum wins for each field.')
-      : t('Vælg ikon og farver for hver tilstand. Brug den rå HA-værdi til egne tilstande.',
-          'Choose an icon and colours for each state. Use the raw HA value for custom states.');
+      ? t('Hvert felt følger den højeste opfyldte grænse. Brug {value} til at vise målingen i teksten.',
+          'The highest matching minimum wins for each field. Include {value} to show the reading.')
+      : t('Brug HA-værdien til egne tilstande. Skriv {value} i visningsteksten for at beholde den oprindelige værdi.',
+          'Use the raw HA value for custom states. Include {value} in the display text to keep the original reading.');
     const hint=numeric?t('Fra og med, fx 80','Minimum, e.g. 80'):t('Egen tilstand, fx standby','Custom state, e.g. standby');
     return `<details data-kind="${kind}">
       <summary>${title}</summary><p>${help}</p>
@@ -119,6 +120,11 @@ class HomePulseColorEditor extends HTMLElement {
       <div class="name"><b>${name}</b>
       ${!numeric && this.label(value)!==value?`<code>${esc(value)}</code>`:''}
       <button type="button" data-remove aria-label="${t('Fjern','Remove')} ${name}">${t('Fjern','Remove')}</button></div>
+      <div class="caption">
+        <label><span>${t('Visningstekst','Display text')}</span>
+          <input data-label aria-label="${name} · ${t('Visningstekst','Display text')}" autocomplete="off"></label>
+        <button type="button" data-reset-label aria-label="${t('Nulstil tekst','Reset text')} · ${name}" title="${t('Nulstil tekst','Reset text')}">↺</button>
+      </div>
       <div class="source">
         <button type="button" data-pick aria-expanded="false" aria-label="${name} · ${t('Vælg ikon','Choose icon')}">
           <span class="preview" aria-hidden="true"></span>${t('Ikon','Icon')}</button>
@@ -185,7 +191,7 @@ class HomePulseColorEditor extends HTMLElement {
     }
     status.textContent='';
     source.value='';
-    row.querySelector('[data-icon-source]').focus();
+    row.querySelector('[data-label]').focus();
   }
 
   info(row) {
@@ -202,8 +208,12 @@ class HomePulseColorEditor extends HTMLElement {
 
   sync(row,active) {
     const {field,key,rule,fixed}=this.info(row);
-    const effective=hpResolveColors([...this.parents,this.owner],field==='state'?key:'',field==='min'?key:null);
+    const effective=hpResolveRules([...this.parents,this.owner],field==='state'?key:'',field==='min'?key:null);
     row.querySelector('[data-remove]').hidden=fixed;
+    const label=row.querySelector('[data-label]');
+    if (active!==label) label.value=typeof rule?.label==='string' ? rule.label : '';
+    label.placeholder=rule?.label ? 'Auto' : effective.label || 'Auto';
+    row.querySelector('[data-reset-label]').disabled=rule?.label==null;
     const source=row.querySelector('[data-icon-source]');
     const local=rule?.icon_source;
     const icon=effective.icon_source;
@@ -235,6 +245,9 @@ class HomePulseColorEditor extends HTMLElement {
   input(input,final=false) {
     const row=input.closest('[data-rule]');
     if (!row) return;
+    if (input.hasAttribute('data-label')) {
+      return this.save(row,'label',input.value.trim(),final ? null : input);
+    }
     if (input.type==='file') {
       if (final) this.upload(row,input);
       return;
@@ -274,10 +287,10 @@ class HomePulseColorEditor extends HTMLElement {
       row.upload=null;
       row.querySelector('[data-error]').textContent='';
     }
-    if (!channel) { delete entry.icon; delete entry.text; delete entry.icon_source; }
+    if (!channel) { for (const key of hpRuleKeys) delete entry[key]; }
     else if (value) entry[channel]=value;
     else delete entry[channel];
-    const remove=!entry.text && !entry.icon && !entry.icon_source;
+    const remove=!hpRuleKeys.some(key=>entry[key]);
     if (remove) {
       if (rule) rules.splice(rules.indexOf(rule),1);
       if (!rules.length && this.owner.style) {
@@ -323,10 +336,13 @@ class HomePulseColorEditor extends HTMLElement {
     .name{display:flex;align-items:center;gap:8px;min-height:28px;overflow-wrap:anywhere}
     code,span{color:var(--sub);font-size:12px}
     [data-remove]{margin-left:auto;background:none;border:none;padding:2px 6px;min-height:28px}
+    .caption{display:grid;grid-template-columns:1fr 30px;gap:4px;margin:4px 0}
+    .caption label{grid-template-columns:auto minmax(0,1fr);gap:8px;justify-items:stretch}
+    .caption:has(button:enabled) input{border-color:var(--link)}
     .source{display:grid;grid-template-columns:auto minmax(0,1fr) auto 30px;gap:4px;margin:4px 0 7px}
     .source button{display:flex;align-items:center;justify-content:center;gap:5px;padding:4px}
     [data-pick][aria-expanded=true],.palette [aria-pressed=true]{background:var(--chosen);border-color:var(--link)}
-    [data-reset-icon]{font-size:17px;border:none;background:none}
+    [data-reset-icon],[data-reset-label]{font-size:17px;border:none;background:none;padding:0}
     .preview{display:grid;place-items:center;color:inherit}
     ha-icon,.preview img{display:block;width:20px;height:20px;--mdc-icon-size:20px;object-fit:contain}
     .palette{display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr));gap:4px;margin-bottom:8px}

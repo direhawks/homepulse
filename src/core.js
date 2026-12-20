@@ -244,40 +244,45 @@ function hpIconType(value) {
   return null;
 }
 
+const hpRuleKeys = ['text','icon','icon_source','label'];
+
 // Each channel can come from a different scope. A matching lower bound includes
 // the boundary, works for decimals, and does not depend on the order of the rows.
-function hpResolveColors(owners, state, number) {
-  const colors = {};
+function hpResolveRules(owners, state, number) {
+  const resolved = {};
   const valid = value => typeof value==='string' && /^#[0-9a-f]{6}$/i.test(value);
-  const channels = ['text','icon','icon_source'];
-  const accepted = (channel,value) => channel==='icon_source' ? hpIconType(value) : valid(value);
+  const accepted = (channel,value) => {
+    if (channel==='label') return typeof value==='string' && value.trim();
+    if (channel==='icon_source') return hpIconType(value);
+    return valid(value);
+  };
   for (const owner of owners) {
     const s = owner?.style;
     if (!s) continue;
-    if (valid(s.secondary_color)) colors.text=s.secondary_color;
-    if (valid(s.icon_color)) colors.icon=s.icon_color;
+    if (valid(s.secondary_color)) resolved.text=s.secondary_color;
+    if (valid(s.icon_color)) resolved.icon=s.icon_color;
     if (state && Array.isArray(s.state_colors)) {
       for (const rule of s.state_colors) {
         if (hpStateKey(rule?.state)!==state) continue;
-        for (const channel of channels) {
-          if (accepted(channel,rule[channel])) colors[channel]=rule[channel];
+        for (const channel of hpRuleKeys) {
+          if (accepted(channel,rule[channel])) resolved[channel]=rule[channel];
         }
       }
     }
     if (!Number.isFinite(number) || !Array.isArray(s.thresholds)) continue;
-    const best={text:-Infinity,icon:-Infinity,icon_source:-Infinity};
+    const best={};
     for (const rule of s.thresholds) {
       const min=hpNumber(rule?.min);
       if (min===null || min>number) continue;
-      for (const channel of channels) {
-        if (min>=best[channel] && accepted(channel,rule[channel])) {
-          colors[channel]=rule[channel];
+      for (const channel of hpRuleKeys) {
+        if (min>=(best[channel] ?? -Infinity) && accepted(channel,rule[channel])) {
+          resolved[channel]=rule[channel];
           best[channel]=min;
         }
       }
     }
   }
-  return colors;
+  return resolved;
 }
 
 function getAction(item, gesture) {

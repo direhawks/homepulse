@@ -42,8 +42,8 @@
           {"kind": "button", "entity": "sensor.demo_next_cycle", "name": "Vanding", "icon": "mdi:watering-can"},
           {"kind": "button", "entity": "sensor.demo_skylight", "name": "Tagvindue", "icon": "mdi:window-open-variant", "style": {"icon_color": "#99dfb5", "secondary_color": "#99dfb5"}},
           {"kind": "button", "entity": "switch.demo_fan", "name": "Ventilator", "icon": "mdi:fan", "tap_action": {"action": "toggle"}, "style": {"state_colors": [
-            {"state": "on", "icon_source": "mdi:fan", "text": "#99dfb5", "icon": "#99dfb5"},
-            {"state": "off", "icon_source": "mdi:fan-off", "text": "#f39591"}
+            {"state": "on", "label": "Kører", "icon_source": "mdi:fan", "text": "#99dfb5", "icon": "#99dfb5"},
+            {"state": "off", "label": "Slukket", "icon_source": "mdi:fan-off", "text": "#f39591"}
           ]}}
         ]
       }

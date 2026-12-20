@@ -215,7 +215,7 @@ class HomePulseEditor extends HTMLElement {
     const leaves = (group, n) => `<div class="leaves" id="items-${n}">
       ${group.items.map((item,k) => {
         const m = model(item,this._hass?.states);
-        const source = hpResolveColors([this.config,group,item],m.status,m.numeric).icon_source || m.icon;
+        const source = hpResolveRules([this.config,group,item],m.status,m.numeric).icon_source || m.icon;
         const symbol = hpIconType(source) === 'icon' ? source : 'mdi:image-outline';
         return `<button type="button" class="leaf" data-go="item" data-g="${n}" data-i="${k}">
           ${icon(symbol)}<span>${esc(this.itemLabel(item,k))}</span>${arrow}</button>`;

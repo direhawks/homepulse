@@ -2,6 +2,7 @@
 
 ## 1.3.1
 
+- Set custom display text for each state and threshold without changing the Home Assistant state or actions. Include `{value}` to show the original reading alongside your text.
 - Choose a different icon for each state or numeric threshold. Use the icon palette, enter a Home Assistant icon name or a local path, or upload a PNG, JPEG or WebP image.
 - Override icons, text colours and icon tints independently for all buttons, a group or a single button. Icons follow live brightness changes and revert to the regular button icon when no rule applies.
 - Match EcoPulse's translucent statistics panels, borders and secondary text on buttons and light rows in both themes.
