@@ -1,0 +1,247 @@
+// Home Assistant state is input only. Never write optimistic values back to hass.states.
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[c]);
+}
+
+function hpNumber(raw) {
+  const s = String(raw ?? '').trim();
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(s)) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
+function hpReading(entity) {
+  const s = String(entity?.state ?? '').trim();
+  return /^(unknown|unavailable|none|null|nan)$/i.test(s) ? '' : s;
+}
+
+function hpTimeLeft(end, now, da) {
+  // Date.parse accepts bare years and malformed numeric inputs. Require an actual timestamp.
+  const text = String(end ?? '').trim();
+  const time = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(text) ? Date.parse(text) : NaN;
+  if (!Number.isFinite(time)) return '';
+  const minutes = Math.max(0, Math.ceil((time - now) / 60000));
+  const hours = Math.floor(minutes / 60);
+  return (hours ? hours + (da ? ' t ' : ' h ') : '') + minutes % 60 + ' min';
+}
+
+function model(item, states = {}, lang = 'da', now = Date.now()) {
+  const da = lang === 'da';
+  const unknown = da ? 'Ukendt' : 'Unknown';
+  const yn = yes => yes ? (da ? 'Til' : 'On') : (da ? 'Fra' : 'Off');
+  const label = (name, value) => (name ? name + ' · ' : '') + value;
+  const decimal = value => da ? value.replace('.', ',') : value;
+  const plain = entity => {
+    const raw = hpReading(entity);
+    if (!raw) return unknown;
+    if (/^(on|off)$/i.test(raw)) return yn(raw.toLowerCase() === 'on');
+    const unit = entity.attributes?.unit_of_measurement;
+    return (hpNumber(raw) === null ? raw : decimal(raw)) + (unit ? ' ' + unit : '');
+  };
+
+  const main = states[item.entity];
+  const secondary = states[item.secondary_entity];
+  const extra = states[item.secondary2_entity];
+  const raw = hpReading(main);
+  const state = raw.toLowerCase();
+  const sub = hpReading(secondary);
+  const mode = sub.toLowerCase();
+  const attrs = main?.attributes || {};
+  const name = item.secondary_name;
+  const lines = [];
+  let on = state === 'on';
+  let disabled = Boolean(item.entity) && !raw;
+  let icon = attrs.icon || 'mdi:gesture-tap-button';
+  let tone = on ? 'gold' : 'muted';
+  let value = plain(main);
+  let brightness = 0;
+  let used = false;
+  let used2 = false;
+
+  switch (item.kind) {
+    case 'light': {
+      icon = attrs.icon || (on ? 'mdi:lightbulb-on' : 'mdi:lightbulb-outline');
+      disabled = !['on', 'off'].includes(state);
+      const n = hpNumber(attrs.brightness);
+      if (on && n !== null && n > 0 && n <= 255) brightness = Math.max(1, Math.round(100 * n / 255));
+      value = disabled ? unknown : brightness ? brightness + ' %'
+        : on ? (da ? 'Tændt' : 'On') : (da ? 'Slukket' : 'Off');
+      break;
+    }
+    case 'power': {
+      used = true;
+      icon = attrs.icon || 'mdi:power-plug';
+      const source = item.secondary_entity ? secondary : main;
+      const n = hpNumber(hpReading(source));
+      const unit = source?.attributes?.unit_of_measurement || 'W';
+      value = label(name, (n === null ? '—' : decimal(n.toFixed(1))) + ' ' + unit);
+      break;
+    }
+    case 'camera': {
+      // The switch controls privacy, so "on" means private and "off" means live.
+      disabled = !['on', 'off'].includes(state);
+      icon = on ? 'mdi:cctv-off' : 'mdi:cctv';
+      used = true;
+      const missing = disabled || (!on && item.secondary_entity && !sub);
+      if (missing) { tone = 'muted'; value = unknown; }
+      else if (on) { tone = 'red'; value = da ? 'Privat' : 'Private'; }
+      else if (mode === 'off') { tone = 'gold'; value = da ? 'Personfilter fra' : 'Detection off'; }
+      else { tone = 'green'; value = da ? 'Aktiv' : 'Active'; }
+      if (name && item.secondary_entity) lines.push(label(name, plain(secondary)));
+      break;
+    }
+    case 'alarm': {
+      used = true;
+      on = on || mode === 'on';
+      const off = state === 'off' && (!item.secondary_entity || mode === 'off');
+      disabled = !on && !off;
+      icon = on ? 'mdi:shield-check' : 'mdi:shield-alert-outline';
+      value = disabled ? unknown : yn(on);
+      tone = disabled ? 'muted' : on ? 'green' : 'red';
+      if (name && item.secondary_entity) lines.push(label(name, plain(secondary)));
+      break;
+    }
+    case 'game': {
+      used = true;
+      icon = 'mdi:cube-outline';
+      disabled = !['on', 'off'].includes(state);
+      const players = hpNumber(sub);
+      const count = Number.isSafeInteger(players) && players >= 0;
+      if (state === 'starting' || state === 'stopping') {
+        value = state === 'starting' ? (da ? 'Starter…' : 'Starting…') : (da ? 'Stopper…' : 'Stopping…');
+        tone = 'gold';
+      } else if (disabled) { value = raw || unknown; tone = 'muted'; }
+      else {
+        value = yn(on);
+        tone = on ? 'green' : 'red';
+        if (on && count && !name) value += ' (' + players + ')';
+        if (on && name && item.secondary_entity) lines.push(label(name, count ? players : '—'));
+      }
+      break;
+    }
+    case 'printer': {
+      used = used2 = true;
+      icon = 'mdi:printer-3d';
+      if (!on) { value = state === 'off' ? (da ? 'Slukket' : 'Off') : unknown; break; }
+      const ready = mode === 'idle' || mode === 'ready';
+      const printing = mode === 'printing';
+      const stage = ready ? (da ? 'Klar' : 'Ready') : printing ? (da ? 'Printer' : 'Printing')
+        : mode === 'paused' ? (da ? 'På pause' : 'Paused')
+        : sub ? sub.charAt(0).toUpperCase() + sub.slice(1).replaceAll('_', ' ') : unknown;
+      const remaining = printing ? hpTimeLeft(hpReading(extra), now, da) : '';
+      tone = ready ? 'green' : sub ? 'gold' : 'muted';
+      value = label(name, stage);
+      if (remaining && !name && !item.secondary2_name) value = remaining;
+      else if (remaining) lines.push(label(item.secondary2_name, remaining));
+      break;
+    }
+    case 'server': {
+      icon = 'mdi:server';
+      const n = hpNumber(raw);
+      const valid = n !== null && n >= 0 && n <= 100;
+      value = (valid ? Math.round(n) : '—') + ' %';
+      tone = valid ? 'gold' : 'muted';
+      disabled = !valid;
+      break;
+    }
+    case 'ping':
+      icon = 'mdi:lan-connect';
+      tone = on ? 'green' : state === 'off' ? 'red' : 'muted';
+      value = 'Ping ' + (on ? 'OK' : state === 'off' ? (da ? 'fejl' : 'failed') : unknown);
+      break;
+    case 'log': {
+      icon = 'mdi:text-box-outline';
+      const n = hpNumber(raw);
+      if (!Number.isSafeInteger(n) || n < 0) { tone = 'muted'; value = unknown; }
+      else { tone = n ? 'red' : 'green'; value = String(n); }
+      break;
+    }
+    case 'backup': {
+      const good = ['all good', 'ok', 'success'].includes(state);
+      icon = good ? 'mdi:cloud-check-outline' : 'mdi:cloud-alert';
+      tone = !raw ? 'muted' : good ? 'green' : 'red';
+      value = good ? (da ? 'Alt OK' : 'All good') : raw || unknown;
+      break;
+    }
+    case 'lock': {
+      const locked = state === 'locked';
+      icon = locked ? 'mdi:lock' : 'mdi:lock-open-variant';
+      if (locked) { value = da ? 'Låst' : 'Locked'; tone = 'green'; }
+      else if (state === 'unlocked') { value = da ? 'Ulåst' : 'Unlocked'; tone = 'red'; }
+      else if (state === 'jammed') { value = da ? 'Blokeret' : 'Jammed'; tone = 'red'; }
+      else { value = raw || unknown; tone = raw ? 'gold' : 'muted'; disabled = true; }
+      break;
+    }
+    default:
+      if (!item.entity) value = '';
+  }
+  if (!used && item.secondary_entity) lines.push(label(name, plain(secondary)));
+  if (!used2 && item.secondary2_entity) lines.push(label(item.secondary2_name, plain(extra)));
+  if (item.icon && !(item.kind === 'camera' && item.icon === 'mdi:cctv' && on)) icon = item.icon;
+  return { value, tone, icon, lines, on, disabled, brightness };
+}
+
+function getAction(item, gesture) {
+  if (item[gesture]) return item[gesture];
+  if (gesture === 'tap_action') {
+    return {action: ['light', 'camera'].includes(item.kind) ? 'toggle' : 'more-info'};
+  }
+  if (gesture === 'hold_action') {
+    if (['power', 'printer'].includes(item.kind) && item.secondary_entity) {
+      return {action: 'more-info', entity: item.secondary_entity};
+    }
+    if (['light', 'server'].includes(item.kind)) return {action: 'more-info'};
+  }
+  return {action: 'none'};
+}
+
+async function executeAction(hass, host, action, item) {
+  if (!action || action.action === 'none') return;
+  const da = (host.lang || hass.language || 'da').startsWith('da');
+  const valid = id => typeof id === 'string' && /^[a-z0-9_]+\.[a-z0-9_]+$/.test(id);
+  const fail = () => { throw new Error(da ? 'Ugyldig handling' : 'Invalid action'); };
+  const id = action.entity || item.entity;
+  const fire = (type, detail) => host.dispatchEvent(new CustomEvent(type, {
+    bubbles: true, composed: true, cancelable: true, detail
+  }));
+  const c = action.confirmation;
+  if (c) {
+    const prompt = (typeof c === 'string' ? c : c.text) || (da ? 'Udfør handlingen?' : 'Perform this action?');
+    if (!window.confirm(prompt)) return;
+  }
+  switch (action.action) {
+    case 'more-info':
+      if (!valid(id)) fail();
+      fire('hass-more-info', { entityId: id });
+      return;
+    case 'navigate': {
+      const path = action.navigation_path;
+      if (typeof path !== 'string' || !/^\/(?!\/)/.test(path) || /[\\\u0000-\u001f]/.test(path)) fail();
+      if (!fire('hp-navigate', {path})) return;
+      window.history.pushState(null, '', path);
+      window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace: false } }));
+      return;
+    }
+    case 'toggle':
+    case 'perform-action': {
+      if (model(item, hass.states, da ? 'da' : 'en').disabled) {
+        throw new Error(da ? 'Enheden er ikke klar' : 'Device is not ready');
+      }
+      if (action.action === 'toggle') {
+        if (!valid(id)) fail();
+        if (!hpReading(hass.states?.[id])) throw new Error(da ? 'Enheden svarer ikke' : 'Device unavailable');
+        return hass.callService('homeassistant', 'toggle', {}, { entity_id: id });
+      }
+      if (!valid(action.perform_action)) fail();
+      for (const arg of [action.data, action.target]) {
+        if (arg != null && (typeof arg !== 'object' || Array.isArray(arg))) fail();
+      }
+      const [domain, service] = action.perform_action.split('.');
+      return hass.callService(domain, service, action.data ?? {}, action.target ?? undefined);
+    }
+    default:
+      fail();
+  }
+}

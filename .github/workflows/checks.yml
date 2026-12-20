@@ -1,0 +1,130 @@
+name: HomePulse · regression og udgivelse
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: homepulse-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  logic:
+    name: Regression · sensorer og handlinger
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run build
+      - run: node --check dist/homepulse-card.js
+      - run: npm test
+      - name: Kontrollér HACS, version og udgivelsesnoter
+        id: version
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          jq -e '.filename == "homepulse-card.js" and (.content_in_root != true)' hacs.json
+          version=$(jq -er .version package.json)
+          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          jq -e --arg v "$version" '.version == $v and .packages[""].version == $v' package-lock.json
+          [[ "$(awk '/^## / {print $2; exit}' CHANGELOG.md)" == "$version" ]]
+          awk '/^## / {if (++n == 2) exit; next} n' CHANGELOG.md > dist/notes.md
+          grep -q '[^[:space:]]' dist/notes.md
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          if [[ "$BASE" != 0000000000000000000000000000000000000000 ]]; then
+            git cat-file -e "$BASE^{commit}"
+            if git cat-file -e "$BASE:package.json" 2>/dev/null; then
+              previous=$(git show "$BASE:package.json" | jq -er .version)
+              if [[ "$previous" == "$version" ]]; then exit 0; fi
+              printf '%s\n' "$previous" "$version" | sort -VC
+            fi
+          fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+      - name: Gem den testede version i ét døgn
+        if: github.event_name == 'push' && steps.version.outputs.publish == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: homepulse-release
+          path: |
+            dist/homepulse-card.js
+            dist/notes.md
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+  browser:
+    name: Regression · editor og Masonry
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    outputs:
+      bundle: ${{ steps.hash.outputs.bundle }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Test kort og editor i Chromium
+        run: npm run test:browser
+      - name: Kontrollér README og skærmbillede
+        run: |
+          grep -Fq 'assets/homepulse.png' README.md
+          npm run screenshot:check
+      - id: hash
+        run: echo "bundle=$(sha256sum dist/homepulse-card.js | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+  release:
+    name: Udgiv HomePulse ${{ needs.logic.outputs.tag }}
+    needs: [logic, browser]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.logic.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: homepulse-release
+      - name: Udgiv og verificér den testede fil
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.logic.outputs.tag }}
+          BUNDLE: ${{ needs.browser.outputs.bundle }}
+        run: |
+          set -euo pipefail
+          [[ "$(sha256sum homepulse-card.js | cut -d' ' -f1)" == "$BUNDLE" ]]
+          [[ "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" == "$GITHUB_SHA" ]]
+          existing=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" |
+            jq -r --arg tag "refs/tags/$TAG" '.[] | select(.ref == $tag) | .object.sha')
+          if [[ -z "$existing" ]]; then
+            gh release create "$TAG" homepulse-card.js --target "$GITHUB_SHA" \
+              --title "HomePulse $TAG" --notes-file notes.md
+          fi
+          [[ "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" == "$GITHUB_SHA" ]]
+          gh release view "$TAG" --json isDraft,isPrerelease,assets |
+            jq -e '(.isDraft or .isPrerelease | not) and ([.assets[].name] == ["homepulse-card.js"])'
+          gh release download "$TAG" --pattern homepulse-card.js --dir verify
+          cmp homepulse-card.js verify/homepulse-card.js

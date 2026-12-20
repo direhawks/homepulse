@@ -1,0 +1,20 @@
+{
+  "name": "homepulse-card",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Configurable light, device and status controls for Home Assistant",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:browser": "playwright test",
+    "screenshot": "node scripts/screenshot.mjs",
+    "screenshot:check": "node scripts/screenshot.mjs --check"
+  },
+  "devDependencies": {
+    "@mdi/js": "7.4.47",
+    "@playwright/test": "1.62.1",
+    "esbuild": "0.28.2",
+    "yaml": "2.9.1"
+  }
+}
