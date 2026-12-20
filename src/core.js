@@ -62,7 +62,7 @@ function model(item, states = {}, lang = 'da', now = Date.now()) {
   const extra = states[item.secondary2_entity];
   const raw = hpReading(main);
   const state = raw.toLowerCase();
-  // Match colour rules before applying localisation, units or player counts.
+  // Match style rules before applying localisation, units or player counts.
   let status = hpStatus(main);
   let numeric = hpNumber(raw);
   const sub = hpReading(secondary);
@@ -235,11 +235,22 @@ function hpSuggestedStates(items, states) {
   return [...result].filter(Boolean);
 }
 
+// Keep icon_source independent of the existing "icon" HEX tint in saved rules.
+function hpIconType(value) {
+  if (typeof value !== 'string') return null;
+  if (/^[a-z0-9_-]+:[a-z0-9_-]+$/i.test(value)) return 'icon';
+  if (/^\/local\/[^\s\\"<>]+$/i.test(value) && !/(?:^|\/)(?:\.|%2e){1,2}(?:\/|$|[?#])/i.test(value)) return 'local';
+  if (/^data:image\/(?:jpeg|png|webp);base64,[a-zA-Z0-9+/]+={0,2}$/i.test(value)) return 'image';
+  return null;
+}
+
 // Each channel can come from a different scope. A matching lower bound includes
 // the boundary, works for decimals, and does not depend on the order of the rows.
 function hpResolveColors(owners, state, number) {
   const colors = {};
   const valid = value => typeof value==='string' && /^#[0-9a-f]{6}$/i.test(value);
+  const channels = ['text','icon','icon_source'];
+  const accepted = (channel,value) => channel==='icon_source' ? hpIconType(value) : valid(value);
   for (const owner of owners) {
     const s = owner?.style;
     if (!s) continue;
@@ -248,17 +259,18 @@ function hpResolveColors(owners, state, number) {
     if (state && Array.isArray(s.state_colors)) {
       for (const rule of s.state_colors) {
         if (hpStateKey(rule?.state)!==state) continue;
-        if (valid(rule.text)) colors.text=rule.text;
-        if (valid(rule.icon)) colors.icon=rule.icon;
+        for (const channel of channels) {
+          if (accepted(channel,rule[channel])) colors[channel]=rule[channel];
+        }
       }
     }
     if (!Number.isFinite(number) || !Array.isArray(s.thresholds)) continue;
-    const best={text:-Infinity,icon:-Infinity};
+    const best={text:-Infinity,icon:-Infinity,icon_source:-Infinity};
     for (const rule of s.thresholds) {
       const min=hpNumber(rule?.min);
       if (min===null || min>number) continue;
-      for (const channel of ['text','icon']) {
-        if (min>=best[channel] && valid(rule[channel])) {
+      for (const channel of channels) {
+        if (min>=best[channel] && accepted(channel,rule[channel])) {
           colors[channel]=rule[channel];
           best[channel]=min;
         }

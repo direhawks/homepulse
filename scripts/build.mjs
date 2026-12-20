@@ -23,7 +23,7 @@ const simulator = read('demo/simulator.js');
 const names = new Set([
   ...[card,template,simulator,JSON.stringify(fixture),read('demo/showcase.json')].flatMap(source=>
     Array.from(source.matchAll(/mdi:([a-z0-9-]+)/g), match=>match[1])),
-  ...'lightbulb lamp floor-lamp sofa bed ceiling-light television desk alarm-light lock desktop-classic power-socket-eu server printer-3d fan fridge cctv cloud-check home tree weather-night shower-head power light-switch door wifi wifi-off speaker water coffee coffee-maker lightning-bolt curtain-blinds music lightbulb-group-outline car garage grass flower outdoor-lamp air-conditioner account fireplace power-plug power-standby water-percent thermometer led-strip desk-lamp home-automation'.split(' ')
+  ...'power light-switch door wifi wifi-off speaker water water-off coffee coffee-maker lightning-bolt curtain-blinds music lightbulb-group-outline car garage grass flower outdoor-lamp air-conditioner account fireplace power-plug power-standby water-percent thermometer led-strip desk-lamp home-automation'.split(' ')
 ]);
 const paths = {};
 for (const name of names) {
