@@ -1,4 +1,41 @@
 // Home Assistant and the offline demo share the same visual editor.
+const hpIcons = [
+  'mdi:check-circle','mdi:close-circle','mdi:alert','mdi:help-circle-outline',
+  'mdi:shield-check','mdi:shield-off-outline','mdi:lock','mdi:lock-open-variant',
+  'mdi:play-circle','mdi:stop-circle','mdi:timer-sand','mdi:progress-clock',
+  'mdi:server','mdi:server-off','mdi:lightbulb-on','mdi:lightbulb-outline',
+  'mdi:lightbulb','mdi:lamp','mdi:floor-lamp','mdi:sofa','mdi:bed','mdi:ceiling-light',
+  'mdi:television','mdi:desk','mdi:alarm-light','mdi:desktop-classic','mdi:power-socket-eu',
+  'mdi:printer-3d','mdi:fan','mdi:fan-off','mdi:fridge','mdi:cctv','mdi:cctv-off',
+  'mdi:cloud-check','mdi:home','mdi:tree','mdi:weather-night','mdi:shower-head'
+];
+
+function hpIconPalette(selected) {
+  return hpIcons.map(icon => `<button type="button" aria-label="${icon}" title="${icon}" data-icon="${icon}"
+    aria-pressed="${selected === icon}"><ha-icon icon="${icon}" aria-hidden="true"></ha-icon></button>`).join('');
+}
+
+// Keep the same size limits and bitmap format for fixed icons and rule overrides.
+async function hpReadIcon(file,t) {
+  if (file.size > 4 * 1024 * 1024 || !['image/png','image/webp','image/jpeg'].includes(file.type)) {
+    throw Error(t('Vælg PNG, JPG eller WebP på højst 4 MB.', 'Choose PNG, JPG or WebP up to 4 MB.'));
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    const scale = Math.min(1, 96 / Math.max(image.naturalWidth, image.naturalHeight));
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png');
+  } catch {
+    throw Error(t('Billedet kunne ikke læses.', 'Unable to read this image.'));
+  } finally { URL.revokeObjectURL(url); }
+}
+
 class HomePulseEditor extends HTMLElement {
   constructor() {
     super();
@@ -29,6 +66,10 @@ class HomePulseEditor extends HTMLElement {
     if (this.styleScope === 'global' || !this.group) return this.config;
     return this.styleScope === 'group' || !this.item ? this.group : this.item;
   }
+  get effectiveStyle() {
+    const owner = this.styleTarget;
+    return hpStyle(owner === this.item ? owner : null, this.config, owner === this.config ? null : this.group);
+  }
   get language() { return this.config?.language === 'en' ? 'en' : 'da'; }
   get theme() {
     const theme = this.config?.theme;
@@ -36,12 +77,31 @@ class HomePulseEditor extends HTMLElement {
     const dark = this._hass?.themes?.darkMode;
     return dark == null ? 'auto' : dark ? 'dark' : 'light';
   }
+  get lightTheme() {
+    return this.theme === 'light' || (this.theme === 'auto' && !matchMedia('(prefers-color-scheme: dark)').matches);
+  }
   tr(da, en) { return this.language === 'da' ? da : en; }
   set hass(value) {
     const previous = this.theme;
     this._hass = value;
-    if (this.config && previous !== this.theme) this.shadowRoot.querySelector('section').dataset.theme = this.theme;
+    if (this.config && previous !== this.theme) {
+      this.shadowRoot.querySelector('section').dataset.theme = this.theme;
+      if (this.panel === 'background') this.syncTileOpacity();
+    }
     this.showFadeSupport();
+  }
+
+  // Show rounded EcoPulse alpha without writing a manual override into YAML.
+  tileOpacity(style) {
+    const fill = hpBackground(style);
+    if (fill.color || style.background_opacity != null) return fill.opacity;
+    return this.lightTheme ? 66 : 3;
+  }
+
+  syncTileOpacity() {
+    const opacity = this.tileOpacity(this.effectiveStyle);
+    this.shadowRoot.querySelector('[name="style.background_opacity"]').value = opacity;
+    this.shadowRoot.querySelector('[data-scale="style.background_opacity"]').value = opacity;
   }
 
   showFadeSupport() {
@@ -154,8 +214,9 @@ class HomePulseEditor extends HTMLElement {
     const arrow = icon('mdi:chevron-right');
     const leaves = (group, n) => `<div class="leaves" id="items-${n}">
       ${group.items.map((item,k) => {
-        const source = item.icon || model(item,this._hass?.states).icon;
-        const symbol = /^mdi:[a-z0-9-]+$/i.test(source) ? source : 'mdi:image-outline';
+        const m = model(item,this._hass?.states);
+        const source = hpResolveRules([this.config,group,item],m.status,m.numeric).icon_source || m.icon;
+        const symbol = hpIconType(source) === 'icon' ? source : 'mdi:image-outline';
         return `<button type="button" class="leaf" data-go="item" data-g="${n}" data-i="${k}">
           ${icon(symbol)}<span>${esc(this.itemLabel(item,k))}</span>${arrow}</button>`;
       }).join('')}
@@ -274,20 +335,29 @@ class HomePulseEditor extends HTMLElement {
         `type="number" min="0" max="96" placeholder="${esc(fallback)}"`)}
         ${button('clear-' + name,reset,value == null)}</div>`;
 
+    const resetBackground = t('Nulstil til standard','Reset to default');
+    const backgroundPicker = (name, color, reset = '') => {
+      const gradient = !color && name === 'background_color';
+      const value = color || (gradient ? (this.lightTheme ? '#e2e8ee' : '#13171c') : '#ffffff');
+      return `<div class="background-picker${reset ? ' with-reset' : ''}">
+        ${field(name,t('Farve','Colour'),value,`type="color" class="${gradient ? 'gradient' : ''}"`)}
+        <label>HEX<input data-background-hex autocomplete="off" spellcheck="false"
+          placeholder="EcoPulse" value="${gradient ? '' : value}"></label>
+        ${reset}
+      </div>`;
+    };
     const surfacePanel = () => {
       const {color,opacity} = hpBackground(config);
       const opacityLabel = t('Opacitet (%)','Opacity (%)');
-      return `<div class="line"><small>${t('0 % er helt gennemsigtigt.','0% is fully transparent.')}</small>
-            ${button('clear-background',t('Nulstil','Reset'))}</div>
-          <div class="${color ? 'two' : ''}">
-            ${select('background_mode',t('Baggrund','Background'),{eco:'EcoPulse',solid:t('Ensfarvet','Solid colour')},color?'solid':'eco')}
-            ${color ? field('background_color',t('Farve','Colour'),color,'type="color"') : ''}
-          </div>
+      return `${backgroundPicker('background_color',color)}
           <div class="opacity">
             <label for="alpha">${opacityLabel}</label>
             <input id="alpha" type="range" min="0" max="100" value="${opacity}" data-scale="background_opacity">
             <input type="number" min="0" max="100" name="background_opacity" aria-label="${opacityLabel}" value="${opacity}">
-          </div>`;
+          </div>
+          <small>${t('Standard er EcoPulses farveforløb. Ved 0 % er baggrunden helt gennemsigtig.',
+            'The default is the EcoPulse gradient. At 0% the background is transparent.')}</small>
+          ${button('clear-background',resetBackground)}`;
     };
 
     const layoutPanel = () => {
@@ -349,10 +419,7 @@ class HomePulseEditor extends HTMLElement {
     };
 
     const iconPanel = () => {
-      const image = /^data:image\/(?:png|webp|jpeg);base64,[a-zA-Z0-9+/=]+$/i.test(item.icon || '');
-      const icons = ['lightbulb','lamp','floor-lamp','sofa','bed','ceiling-light','television','desk',
-        'alarm-light','lock','desktop-classic','power-socket-eu','server','printer-3d','fan','fridge',
-        'cctv','cloud-check','home','tree','weather-night','shower-head'];
+      const image = hpIconType(item.icon) === 'image';
       return `<div class="icon-line">
           ${field('icon', t('Ikon eller lokal sti','Icon or local path'), image ? '' : item.icon,
             'list="icons" spellcheck="false" placeholder="' + (image ? t('Eget billede','Custom image') : 'mdi:… /local/…') + '"')}
@@ -361,10 +428,9 @@ class HomePulseEditor extends HTMLElement {
           ${image ? button('clear-icon',t('Fjern','Remove'),false,'danger') : ''}
         </div>
         <input hidden type="file" id="file" accept="image/png,image/webp,image/jpeg">
-        <datalist id="icons">${icons.map(icon => opt('mdi:' + icon, '', '')).join('')}</datalist>
+        <datalist id="icons">${hpIcons.map(icon => opt(icon, '', '')).join('')}</datalist>
         <details><summary>${t('Vælg ikon','Choose icon')}</summary>
-          <div class="palette">${icons.map(icon => `<button type="button" aria-label="mdi:${icon}" data-icon="mdi:${icon}"
-            aria-pressed="${item.icon === 'mdi:' + icon}"><ha-icon icon="mdi:${icon}" aria-hidden="true"></ha-icon></button>`).join('')}</div>
+          <div class="palette">${hpIconPalette(item.icon)}</div>
         </details>`;
     };
 
@@ -390,9 +456,7 @@ class HomePulseEditor extends HTMLElement {
     const stylePanel = key => {
       const target = this.styleTarget, all = target === config, group = target === g;
       const own = target.style || {}, light = item?.kind === 'light';
-      const style = all ? own : hpStyle(group ? null : item, config, g);
-      const fill=hpBackground(style);
-      const tileLight=this.theme==='light' || (this.theme==='auto' && !matchMedia('(prefers-color-scheme: dark)').matches);
+      const style = this.effectiveStyle;
       const resetLabel = all ? t('Brug standard','Use default') : group
         ? t('Følg alle knapper','Use global setting') : t('Følg gruppen','Use group setting');
       const reset = (key,label) => `<button type="button" class="restore" data-cmd="reset-${key}"
@@ -419,14 +483,15 @@ class HomePulseEditor extends HTMLElement {
         ${number('secondary_size', t('Sekundær tekst','Secondary text'), 12, 9, 36, true)}
         ${number('icon_size', t('Ikon','Icon'), light ? 18 : 22, 12, 96, true)}`;
       if (key === 'colors') return `<div class="three">
-          ${color('name_color',t('Knapnavn','Name'),'#e9eef4')}
-          ${color('secondary_color',t('Sekundær','Secondary'),'#a6b1bd')}
+          ${color('name_color',t('Knapnavn','Name'),this.lightTheme?'#202e3a':'#e9eef4')}
+          ${color('secondary_color',t('Sekundær','Secondary'),this.lightTheme?'#586978':'#9ca6b2')}
           ${color('icon_color',t('Ikon','Icon'),'#dfb974')}
         </div>`;
       if (key === 'rules') return `<homepulse-colors></homepulse-colors>`;
       if (key === 'background') return `<div class="tile-background">
-          ${color('background_color',t('Farve','Colour'),fill.color || (tileLight?'#fcfdff':'#14191f'))}
-          ${number('background_opacity',t('Opacitet (%)','Opacity (%)'),fill.opacity,0,100,true,'%')}
+          ${backgroundPicker('style.background_color',style.background_color,reset('background_color',t('Farve','Colour')))}
+          ${number('background_opacity',t('Opacitet (%)','Opacity (%)'),this.tileOpacity(style),0,100,true,'%')}
+          ${button('reset-background',all ? resetBackground : resetLabel)}
         </div>`;
       if (key === 'slider') return `${number('slider_height',t('Tykkelse i px','Thickness in px'),11,2,24,true)}
           <div class="three">
@@ -514,6 +579,16 @@ class HomePulseEditor extends HTMLElement {
       this.i = this.group.items.push(moved) - 1;
       return this.commit(true, true);
     }
+    if (field.hasAttribute('data-background-hex')) {
+      const picker = root.querySelector('.background-picker input[type=color]');
+      const match = /^#?([a-f0-9]{6})$/i.exec(field.value.trim());
+      if (!match) {
+        if (final) field.value = picker.classList.contains('gradient') ? '' : picker.value;
+        return;
+      }
+      picker.value = '#' + match[1];
+      field = picker;
+    }
     const path = field.dataset.scale || field.name;
     if (!path) return;
     if (field.hasAttribute('data-entity') && !final) this.suggest(field.value);
@@ -521,10 +596,10 @@ class HomePulseEditor extends HTMLElement {
     const isAction = ['tap_action','hold_action','double_tap_action','icon_tap_action'].includes(scope);
     const isCard = ['title','show_title','show_group_titles','group_gap','theme','language','height','width',
       'background_color','background_opacity'].includes(scope);
-    if (path === 'background_mode') {
-      if (field.value === 'solid') this.config.background_color = this.theme === 'light' ? '#e2e8ee' : '#13171c';
-      else delete this.config.background_color;
-      return this.commit(true);
+    if (path === 'background_color' || path === 'style.background_color') {
+      field.classList.remove('gradient');
+      const hex = root.querySelector('[data-background-hex]');
+      if (final || root.activeElement !== hex) hex.value = field.value;
     }
     let value = field.value;
     if (field.type === 'checkbox') value = field.checked;
@@ -575,6 +650,7 @@ class HomePulseEditor extends HTMLElement {
         return this.commit(true);
       }
       settings[key] = value;
+      if (path === 'style.background_color') this.syncTileOpacity();
       if (scope === 'style') root.querySelector(`[data-cmd="reset-${key}"]`).disabled = false;
       return this.commit();
     }
@@ -650,7 +726,10 @@ class HomePulseEditor extends HTMLElement {
       const owner = this.styleTarget;
       if (cmd === 'paste-style') owner.style = structuredClone(this.clipboard);
       else if (cmd === 'reset-style') delete owner.style;
-      else if (owner.style) delete owner.style[cmd.slice(6)];
+      else if (cmd === 'reset-background' && owner.style) {
+        delete owner.style.background_color;
+        delete owner.style.background_opacity;
+      } else if (owner.style) delete owner.style[cmd.slice(6)];
       if (owner.style && !Object.keys(owner.style).length) delete owner.style;
       return this.commit(true);
     }
@@ -702,26 +781,15 @@ class HomePulseEditor extends HTMLElement {
     const file = input.files[0], selected = this.item;
     if (!file) return;
     input.value = '';
-    if (file.size > 4 * 1024 * 1024 || !['image/png','image/webp','image/jpeg'].includes(file.type)) {
-      return this.message(this.tr('Vælg PNG, JPG eller WebP på højst 4 MB.', 'Choose PNG, JPG or WebP up to 4 MB.'), true);
-    }
-    const url = URL.createObjectURL(file);
     try {
-      const image = new Image();
-      image.src = url;
-      await image.decode();
+      const image = await hpReadIcon(file,this.tr.bind(this));
       if (!input.isConnected || selected !== this.item) return;
-      const canvas = document.createElement('canvas');
-      const scale = Math.min(1, 96 / Math.max(image.naturalWidth, image.naturalHeight));
-      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-      canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
-      selected.icon = canvas.toDataURL('image/png');
+      selected.icon = image;
       this.commit(true);
       this.message(this.tr('Ikonet gemmes i kortets konfiguration.', 'The icon is stored in the card configuration.'));
-    } catch {
-      if (input.isConnected) this.message(this.tr('Billedet kunne ikke læses.', 'Unable to read this image.'), true);
-    } finally { URL.revokeObjectURL(url); }
+    } catch (error) {
+      if (input.isConnected) this.message(error.message,true);
+    }
   }
 
   static css = `
@@ -762,7 +830,16 @@ class HomePulseEditor extends HTMLElement {
     :focus-visible{outline:2px solid var(--link);outline-offset:1px}
     .two,.three,.four,.secondary,.tabs,.tools,.manage,.icon-line,.scale,.line,.check,.property{display:grid;gap:8px;align-items:end}
     .gap-field{display:grid;grid-template-columns:1fr auto;align-items:end;gap:8px}
-    .tile-background{display:grid;gap:8px}
+    .tile-background{display:grid;gap:11px}
+    .background-picker{display:grid;grid-template-columns:1fr 1fr;gap:5px;align-items:end}
+    .background-picker.with-reset{grid-template-columns:1fr 1fr 32px}
+    .background-picker input{height:38px;min-width:0}
+    [data-background-hex]{font-family:ui-monospace,monospace}
+    .gradient{--gradient:linear-gradient(145deg,#2c3037,#13171c)}
+    [data-theme=light] .gradient{--gradient:linear-gradient(145deg,#f4f6f8,#e2e8ee)}
+    @media(prefers-color-scheme:light){[data-theme=auto] .gradient{--gradient:linear-gradient(145deg,#f4f6f8,#e2e8ee)}}
+    .gradient::-webkit-color-swatch{background:var(--gradient)!important}
+    .gradient::-moz-color-swatch{background:var(--gradient)!important}
     .opacity{display:grid;grid-template-columns:auto minmax(36px,1fr) 68px;align-items:center;gap:8px}
     .secondary{grid-template-columns:1.55fr 1fr}
     .two{grid-template-columns:repeat(2,minmax(0,1fr))}

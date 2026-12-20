@@ -4,12 +4,12 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 
 const api=runInNewContext(readFileSync(new URL('../src/core.js',import.meta.url),'utf8')+
-  '\n({model,hpResolveColors,hpSuggestedStates})');
+  '\n({model,hpResolveRules,hpSuggestedStates})');
 const item={entity:'sensor.unit',secondary_entity:'sensor.aux'};
 const display=(kind,main,aux,lang='da')=>api.model({...item,kind},{
   'sensor.unit':{state:main}, 'sensor.aux':{state:aux}
 },lang);
-const colors=(owners,state='',n=null)=>({...api.hpResolveColors(owners,state,n)});
+const colors=(owners,state='',n=null)=>({...api.hpResolveRules(owners,state,n)});
 const red='#ee6655',green='#46cc88',yellow='#eecc44',blue='#1166ff';
 
 test('Alarm merges the two inputs and game phases do not depend on translation or player count',()=>{
@@ -67,4 +67,58 @@ test('Rules cascade per channel and reject invalid colours, incomplete rows and 
   assert.deepEqual(colors([global,group,button],'on',0),{text:blue,icon:red});
   assert.deepEqual(colors([global,group,{style:{secondary_color:yellow}}],'on',40),{text:yellow,icon:blue});
   assert.deepEqual(colors([{style:{thresholds:'bad',state_colors:[null,{state:'x',text:'#12345678',icon:'red'}]}}],'x',10),{});
+});
+
+test('State icons follow combined and custom statuses independently of text and tint',()=>{
+  const global={style:{state_colors:[
+    {state:true,icon_source:'mdi:shield-check',text:green},
+    {state:'Updating',icon_source:'/local/icons/patch.png'}
+  ]}};
+  const group={style:{state_colors:[{state:'on',icon_source:'custom:lamp',icon:blue}]}};
+  const button={style:{state_colors:[{state:'on',text:yellow}]}};
+  const status=display('alarm','off','on').status;
+  assert.deepEqual(colors([global],status),{icon_source:'mdi:shield-check',text:green});
+  assert.deepEqual(colors([global,group,button],status),{icon_source:'custom:lamp',text:yellow,icon:blue});
+  button.style.state_colors[0].icon_source='mdi:alarm-light';
+  assert.deepEqual(colors([global,group,button],status),{icon_source:'mdi:alarm-light',text:yellow,icon:blue});
+  assert.deepEqual(colors([global,group,button],display('alarm','off','off').status),{});
+  for(const lang of ['da','en']){
+    assert.deepEqual(colors([global],display('game','UPDATING','5',lang).status),{icon_source:'/local/icons/patch.png'});
+  }
+});
+
+test('Each threshold updates only its own channels at inclusive boundaries',()=>{
+  const owners=[{style:{state_colors:[{state:'on',icon_source:'mdi:lightbulb'}],thresholds:[
+    {min:80,icon:green},{min:30.5,icon_source:'mdi:brightness-6'},
+    {min:0,icon_source:'mdi:brightness-4',icon:red},{min:50,text:yellow}
+  ]}}];
+  assert.deepEqual(colors(owners,'on',null),{icon_source:'mdi:lightbulb'});
+  assert.deepEqual(colors(owners,'on',0),{icon_source:'mdi:brightness-4',icon:red});
+  assert.deepEqual(colors(owners,'on',30.49),{icon_source:'mdi:brightness-4',icon:red});
+  assert.deepEqual(colors(owners,'on',30.5),{icon_source:'mdi:brightness-6',icon:red});
+  assert.deepEqual(colors(owners,'on',80),{icon_source:'mdi:brightness-6',icon:green,text:yellow});
+});
+
+test('Display labels match raw status in either language, independently of threshold tints',()=>{
+  const global={style:{state_colors:[{state:false,label:'Slukket'},{state:'on',label:'Tændt'}]}};
+  const item={style:{state_colors:[{state:'on',label:'  ',icon:green},{state:'off',label:['bad']}],
+    thresholds:[{min:80,text:red},{min:60,label:'Kraftigt · {value}'}]}};
+  for (const lang of ['da','en']) {
+    const off=display('light','off','',lang);
+    const on=display('light','on','',lang);
+    assert.deepEqual(colors([global,item],off.status),{label:'Slukket'});
+    assert.deepEqual(colors([global,item],on.status,59),{label:'Tændt',icon:green});
+    assert.deepEqual(colors([global,item],on.status,80),{label:'Kraftigt · {value}',icon:green,text:red});
+  }
+});
+
+test('Uploaded bitmaps survive malformed or remote sources in more specific rules',()=>{
+  const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  const base={style:{state_colors:[{state:'unavailable',icon_source:png}]}};
+  for(const icon_source of ['https://example.org/a.png','//example.org/a.png','<img src=x>',
+    'data:image/svg+xml;base64,PHN2Zy8+',['mdi:lamp'],null,'']){
+    const local={style:{state_colors:[{state:'unavailable',icon_source,text:red}],thresholds:[{min:0,icon_source}]}};
+    assert.deepEqual(colors([base,local],'unavailable'),{icon_source:png,text:red});
+    assert.deepEqual(colors([local],'on',1),{});
+  }
 });

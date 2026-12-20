@@ -209,7 +209,17 @@
   function render(updateEditor=true) {
     // Keep /local paths in the YAML, but never access the HA host from the demo.
     const preview=structuredClone(cfg);
-    for(const item of preview.groups.flatMap(g=>g.items)) {
+    const items=preview.groups.flatMap(g=>g.items);
+    for (const owner of [preview,...preview.groups,...items]) {
+      for (const key of ['state_colors','thresholds']) {
+        const rules=owner.style?.[key];
+        if (!Array.isArray(rules)) continue;
+        for (const rule of rules) {
+          if (/^\/local\//i.test(rule?.icon_source)) rule.icon_source='mdi:image-outline';
+        }
+      }
+    }
+    for(const item of items) {
       if(String(item.icon||'').startsWith('/local/')) {
         item.icon=({game:'mdi:cube-outline',log:'mdi:file-document-outline'})[item.kind] || '';
       }

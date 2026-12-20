@@ -191,5 +191,6 @@ test('Button colour and opacity inherit independently, including a transparent o
   await edit('global');
   await reset('color');
   await reset('opacity');
-  await check('rgb(20, 25, 31)','rgb(20, 25, 31)','rgb(20, 25, 31)');
+  const eco='rgba(255, 255, 255, 0.027)';
+  await check(eco,eco,eco);
 });

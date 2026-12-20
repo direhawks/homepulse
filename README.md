@@ -6,7 +6,7 @@ A Home Assistant dashboard card for controlling lights and devices and checking 
 
 *A fictional greenhouse using simulated readings. See the [example configuration](demo/showcase.json).*
 
-<!-- preview-digest: 7eb69a8dd2224dd68545e5f1666a0fe95e4d998384898322dbad90d2ef5ee550 -->
+<!-- preview-digest: d725d5b2cf1393ee91e242319f79298ddca23c7830d04b24dd0af55cba6b41e1 -->
 
 ## Installation
 
@@ -20,9 +20,13 @@ Add **HomePulse** in the dashboard editor. Leave width and height on Auto to fit
 - **Edit** beside a group opens its name, visibility, layout and style. Hidden groups remain accessible in the editor.
 - Expand a group to add or edit a button, change its icon, show two extra readings or assign tap, hold, double-tap and icon actions.
 
-Each button inherits settings from its group, then the card. Use ↺ to reset a single field. **States and thresholds** sets text and icon colours separately. The highest matching numeric minimum wins for each. Tinting an uploaded icon uses its silhouette.
+Each button inherits settings from its group, then the card. Use ↺ to reset a single field.
 
-**Card background** uses the EcoPulse gradient by default. Choose a solid `background_color` or change `background_opacity` (0–100%). Use **Button background and opacity** for tiles and light rows. Only the background fades.
+**States and thresholds** lets you set display text (`label`), an icon (`icon_source`), icon tint (`icon`) and text colour (`text`) independently. Use `On · {value}` to keep a light's brightness visible. The underlying HA state stays unchanged. The highest matching numeric minimum wins for each field.
+
+Pick an icon, enter an HA icon name or `/local/` path, or upload a PNG, JPEG or WebP up to 4 MB. Without a matching icon rule the button keeps its usual icon.
+
+**Card background** uses the EcoPulse gradient. Buttons and light rows match its translucent statistics panels. Choose a colour directly or enter a HEX value, then adjust opacity (0–100%). **Reset to default** restores the background and leaves other settings alone. Under **Button background and opacity**, groups and individual buttons can return to their inherited settings.
 
 **Light slider and fade** controls thickness, fill, track and thumb. HomePulse requests a 100 ms fade on lights with [transition support](https://developers.home-assistant.io/docs/core/entity/light/). Set the fade to 0 to leave timing to the integration.
 
@@ -64,8 +68,8 @@ groups:
           action: toggle
         style:
           state_colors:
-            - {state: "on", text: "#99dfb5"}
-            - {state: "off", text: "#f39591"}
+            - {state: "on", label: "Watering", icon_source: "mdi:water", text: "#99dfb5"}
+            - {state: "off", label: "Idle", icon_source: "mdi:water-off", text: "#f39591"}
 ```
 
 Replace the example IDs with your own.

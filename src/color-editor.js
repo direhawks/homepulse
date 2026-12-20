@@ -1,5 +1,5 @@
 // The same editor applies to the card, one group or one button. Suggested states
-// and unfinished rows are UI only. Only explicit colour choices go into YAML.
+// and unfinished rows are UI only. Only explicit choices go into YAML.
 class HomePulseColorEditor extends HTMLElement {
   constructor() {
     super();
@@ -11,6 +11,10 @@ class HomePulseColorEditor extends HTMLElement {
       if (e.target.matches('[data-new]')) {
         e.preventDefault();
         this.add(e.target.closest('details'));
+      } else if (e.target.matches('[data-icon-source],[data-label]')) {
+        // Commit through the native change event, including its new baseline for clearing.
+        e.preventDefault();
+        e.target.blur();
       } else if (e.target.matches('[data-hex]')) {
         e.preventDefault();
         this.input(e.target,true);
@@ -21,7 +25,18 @@ class HomePulseColorEditor extends HTMLElement {
       if (!button) return;
       if (button.hasAttribute('data-add')) return this.add(button.closest('details'));
       const row=button.closest('[data-rule]');
-      this.save(row,button.closest('[data-channel]')?.dataset.channel,null);
+      if (button.hasAttribute('data-pick')) return this.palette(row);
+      if (button.hasAttribute('data-upload')) return row.querySelector('[type=file]').click();
+      if (button.dataset.icon) {
+        this.palette(row);
+        this.save(row,'icon_source',button.dataset.icon);
+        return row.querySelector('[data-pick]').focus({preventScroll:true});
+      }
+      if (button.hasAttribute('data-reset-icon')) return this.save(row,'icon_source',null);
+      if (button.hasAttribute('data-reset-label')) return this.save(row,'label',null);
+      if (button.hasAttribute('data-remove')) return this.save(row,null,null);
+      const channel=button.closest('[data-channel]')?.dataset.channel;
+      if (channel) this.save(row,channel,null);
     });
   }
 
@@ -74,12 +89,12 @@ class HomePulseColorEditor extends HTMLElement {
     }
     const rows=[...keys];
     if (numeric) rows.sort((a,b)=>a-b);
-    const title=numeric?t('Grænseværdier','Thresholds'):t('Tilstandsfarver','State colours');
+    const title=numeric?t('Grænseværdier','Thresholds'):t('Tilstande','States');
     const help=numeric
-      ? t('Farven gælder fra og med tallet. Vælg f.eks. rød fra 0, gul fra 30 og grøn fra 80.',
-          'Each colour starts at its minimum. Try red from 0, yellow from 30 and green from 80.')
-      : t('Vælg tekstfarve og ikonfarve hver for sig. Brug den rå HA-værdi til egne tilstande.',
-          'Set text and icon separately. Use the raw HA value for custom states.');
+      ? t('Hvert felt følger den højeste opfyldte grænse. Brug {value} til at vise målingen i teksten.',
+          'The highest matching minimum wins for each field. Include {value} to show the reading.')
+      : t('Brug HA-værdien til egne tilstande. Skriv {value} i visningsteksten for at beholde den oprindelige værdi.',
+          'Use the raw HA value for custom states. Include {value} in the display text to keep the original reading.');
     const hint=numeric?t('Fra og med, fx 80','Minimum, e.g. 80'):t('Egen tilstand, fx standby','Custom state, e.g. standby');
     return `<details data-kind="${kind}">
       <summary>${title}</summary><p>${help}</p>
@@ -105,8 +120,50 @@ class HomePulseColorEditor extends HTMLElement {
       <div class="name"><b>${name}</b>
       ${!numeric && this.label(value)!==value?`<code>${esc(value)}</code>`:''}
       <button type="button" data-remove aria-label="${t('Fjern','Remove')} ${name}">${t('Fjern','Remove')}</button></div>
-      <div class="channels">${field('text',t('Tekst','Text'))}${field('icon',t('Ikon','Icon'))}</div>
+      <div class="caption">
+        <label><span>${t('Visningstekst','Display text')}</span>
+          <input data-label aria-label="${name} · ${t('Visningstekst','Display text')}" autocomplete="off"></label>
+        <button type="button" data-reset-label aria-label="${t('Nulstil tekst','Reset text')} · ${name}" title="${t('Nulstil tekst','Reset text')}">↺</button>
+      </div>
+      <div class="source">
+        <button type="button" data-pick aria-expanded="false" aria-label="${name} · ${t('Vælg ikon','Choose icon')}">
+          <span class="preview" aria-hidden="true"></span>${t('Ikon','Icon')}</button>
+        <input data-icon-source aria-label="${name} · ${t('Ikon eller lokal sti','Icon or local path')}" spellcheck="false" autocomplete="off">
+        <button type="button" data-upload aria-label="${name} · ${t('Upload billede','Upload image')}">${t('Billede','Image')}</button>
+        <input hidden type="file" accept="image/png,image/webp,image/jpeg">
+        <button type="button" data-reset-icon aria-label="${t('Nulstil ikon','Reset icon')} · ${name}" title="${t('Nulstil ikon','Reset icon')}">↺</button>
+      </div>
+      <div data-error aria-live="polite"></div>
+      <div class="channels">${field('text',t('Tekstfarve','Text colour'))}${field('icon',t('Ikonfarve','Icon colour'))}</div>
     </div>`;
+  }
+
+  palette(row) {
+    const open=this.shadowRoot.querySelector('.palette');
+    if (open) {
+      const previous=open.closest('[data-rule]');
+      previous.querySelector('[data-pick]').setAttribute('aria-expanded','false');
+      open.remove();
+      if (row===previous) return;
+    }
+    const palette=document.createElement('div');
+    palette.className='palette';
+    palette.innerHTML=hpIconPalette(row.querySelector('.preview')._source);
+    row.querySelector('[data-pick]').setAttribute('aria-expanded','true');
+    row.querySelector('.source').after(palette);
+  }
+
+  async upload(row,input) {
+    const file=input.files[0];
+    if (!file) return;
+    input.value='';
+    const request=row.upload=Symbol();
+    try {
+      const image=await hpReadIcon(file,this.t);
+      if (row.isConnected && row.upload===request) this.save(row,'icon_source',image);
+    } catch (error) {
+      if (row.isConnected && row.upload===request) row.querySelector('[data-error]').textContent=error.message;
+    }
   }
 
   add(panel) {
@@ -134,7 +191,7 @@ class HomePulseColorEditor extends HTMLElement {
     }
     status.textContent='';
     source.value='';
-    row.querySelector('[data-hex]').focus();
+    row.querySelector('[data-label]').focus();
   }
 
   info(row) {
@@ -151,8 +208,24 @@ class HomePulseColorEditor extends HTMLElement {
 
   sync(row,active) {
     const {field,key,rule,fixed}=this.info(row);
-    const effective=hpResolveColors([...this.parents,this.owner],field==='state'?key:'',field==='min'?key:null);
+    const effective=hpResolveRules([...this.parents,this.owner],field==='state'?key:'',field==='min'?key:null);
     row.querySelector('[data-remove]').hidden=fixed;
+    const label=row.querySelector('[data-label]');
+    if (active!==label) label.value=typeof rule?.label==='string' ? rule.label : '';
+    label.placeholder=rule?.label ? 'Auto' : effective.label || 'Auto';
+    row.querySelector('[data-reset-label]').disabled=rule?.label==null;
+    const source=row.querySelector('[data-icon-source]');
+    const local=rule?.icon_source;
+    const icon=effective.icon_source;
+    const type=hpIconType(icon);
+    const preview=row.querySelector('.preview');
+    renderIcon(preview,type==='local' && location.protocol==='file:' ? 'mdi:image-outline' : icon || 'mdi:plus');
+    preview.style.color=effective.icon || '';
+    source.placeholder=type==='image' ? this.t('Eget billede','Custom image') : (!local && icon) || 'mdi:… /local/…';
+    if (!row.querySelector('[data-error]').textContent) {
+      source.value=local && type!=='image' && hpIconType(local) ? local : '';
+    }
+    row.querySelector('[data-reset-icon]').disabled=local==null;
     for (const cell of row.querySelectorAll('[data-channel]')) {
       const channel=cell.dataset.channel, hex=cell.querySelector('[data-hex]');
       const picker=cell.querySelector('[type=color]');
@@ -172,6 +245,26 @@ class HomePulseColorEditor extends HTMLElement {
   input(input,final=false) {
     const row=input.closest('[data-rule]');
     if (!row) return;
+    if (input.hasAttribute('data-label')) {
+      return this.save(row,'label',input.value.trim(),final ? null : input);
+    }
+    if (input.type==='file') {
+      if (final) this.upload(row,input);
+      return;
+    }
+    if (input.hasAttribute('data-icon-source')) {
+      row.upload=null;
+      const error=row.querySelector('[data-error]');
+      error.textContent='';
+      if (!final) return;
+      const value=input.value.trim();
+      if (value && !hpIconType(value)) {
+        error.textContent=this.t('Brug fx mdi:lamp eller /local/lampe.png.','Use e.g. mdi:lamp or /local/lamp.png.');
+        return;
+      }
+      if (value || this.info(row).rule?.icon_source) this.save(row,'icon_source',value);
+      return;
+    }
     const channel=input.closest('[data-channel]').dataset.channel;
     const value=input.value.trim().replace(/^#/,'');
     if (!value) {
@@ -190,10 +283,14 @@ class HomePulseColorEditor extends HTMLElement {
   save(row,channel,value,active) {
     const {kind,key,field,rule,rules,fixed}=this.info(row);
     const entry=rule || {[field]:key};
-    if (!channel) { delete entry.icon; delete entry.text; }
+    if (!channel || channel==='icon_source') {
+      row.upload=null;
+      row.querySelector('[data-error]').textContent='';
+    }
+    if (!channel) { for (const key of hpRuleKeys) delete entry[key]; }
     else if (value) entry[channel]=value;
     else delete entry[channel];
-    const remove=!entry.text && !entry.icon;
+    const remove=!hpRuleKeys.some(key=>entry[key]);
     if (remove) {
       if (rule) rules.splice(rules.indexOf(rule),1);
       if (!rules.length && this.owner.style) {
@@ -205,7 +302,9 @@ class HomePulseColorEditor extends HTMLElement {
       (this.owner.style??={})[kind]=rules;
     }
     const rows=row.parentElement;
-    if (remove && !fixed) row.remove();
+    // Clearing the last field may be the blur before clicking the icon picker.
+    // Drop empty YAML entries but keep the draft until explicitly removed.
+    if (remove && !fixed && !channel) row.remove();
     else this.sync(row,active);
     // A lower threshold can supply one channel for several higher cut-offs.
     if (kind==='thresholds') {
@@ -228,7 +327,7 @@ class HomePulseColorEditor extends HTMLElement {
     :focus-visible{outline:2px solid var(--link);outline-offset:1px}
     button:hover:not(:disabled){background:var(--chosen)}
     button:disabled{color:var(--sub);opacity:.5;cursor:default}
-    input:invalid,[role=status]{color:var(--danger)}
+    input:invalid,[role=status],[data-error]{color:var(--danger);font-size:12px}
     input::placeholder{color:var(--sub);opacity:.9}
     .add,.channels{display:grid;grid-template-columns:1fr auto;gap:8px}
     .channels{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -237,6 +336,18 @@ class HomePulseColorEditor extends HTMLElement {
     .name{display:flex;align-items:center;gap:8px;min-height:28px;overflow-wrap:anywhere}
     code,span{color:var(--sub);font-size:12px}
     [data-remove]{margin-left:auto;background:none;border:none;padding:2px 6px;min-height:28px}
+    .caption{display:grid;grid-template-columns:1fr 30px;gap:4px;margin:4px 0}
+    .caption label{grid-template-columns:auto minmax(0,1fr);gap:8px;justify-items:stretch}
+    .caption:has(button:enabled) input{border-color:var(--link)}
+    .source{display:grid;grid-template-columns:auto minmax(0,1fr) auto 30px;gap:4px;margin:4px 0 7px}
+    .source button{display:flex;align-items:center;justify-content:center;gap:5px;padding:4px}
+    [data-pick][aria-expanded=true],.palette [aria-pressed=true]{background:var(--chosen);border-color:var(--link)}
+    [data-reset-icon],[data-reset-label]{font-size:17px;border:none;background:none;padding:0}
+    .preview{display:grid;place-items:center;color:inherit}
+    ha-icon,.preview img{display:block;width:20px;height:20px;--mdc-icon-size:20px;object-fit:contain}
+    .palette{display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr));gap:4px;margin-bottom:8px}
+    .palette button{display:grid;place-items:center;padding:3px}
+    .source:has([data-reset-icon]:enabled) [data-icon-source]{border-color:var(--link)}
     .field{display:grid;grid-template-columns:28px 1fr 30px;align-items:center;margin-top:3px;
       background:var(--field);border:1px solid var(--edge);border-radius:8px;padding:0 2px}
     .field:has(button:enabled){border-color:var(--link)}
