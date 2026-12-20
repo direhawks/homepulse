@@ -281,6 +281,7 @@ test('Double-tap consumes the pending single tap, and edit mode sends no service
   await expect(button(page,'1:0')).toContainText('37 %');
   await page.locator('#edit').click();
   await button(page,'0:1').click();
+  await page.locator('homepulse-card-editor [data-part="item"]').click();
   await expect(page.locator('homepulse-card-editor [name="name"]')).toHaveValue('Alarm');
   await expect(button(page,'0:1')).toContainText('Fra');
 });

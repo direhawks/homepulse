@@ -21,7 +21,8 @@
         "title": "Vækstlys",
         "layout": "lights",
         "columns": 1,
-        "style": {"name_size": 14, "min_height": 58, "icon_size": 22, "icon_gap": 7},
+        "style": {"name_size": 14, "min_height": 58, "icon_size": 22, "icon_gap": 7,
+          "slider_height": 8, "slider_color": "#8fdaac", "slider_thumb_color": "#c5f8d7"},
         "items": [
           {"kind": "light", "entity": "light.demo_basil", "name": "Basilikum", "icon": "mdi:leaf"},
           {"kind": "light", "entity": "light.demo_chilli", "name": "Chiliplanter", "icon": "mdi:chili-medium"},
@@ -37,7 +38,9 @@
           {"kind": "button", "entity": "sensor.demo_tank", "name": "Regnvand", "icon": "mdi:water"},
           {"kind": "button", "entity": "sensor.demo_next_cycle", "name": "Vanding", "icon": "mdi:watering-can"},
           {"kind": "button", "entity": "sensor.demo_skylight", "name": "Tagvindue", "icon": "mdi:window-open-variant", "style": {"icon_color": "#99dfb5", "secondary_color": "#99dfb5"}},
-          {"kind": "button", "entity": "switch.demo_fan", "name": "Ventilator", "icon": "mdi:fan", "tap_action": {"action": "toggle"}, "style": {"icon_color": "#99dfb5", "secondary_color": "#99dfb5"}}
+          {"kind": "button", "entity": "switch.demo_fan", "name": "Ventilator", "icon": "mdi:fan", "tap_action": {"action": "toggle"}, "style": {"state_colors": [
+            {"state": "on", "text": "#99dfb5", "icon": "#99dfb5"}, {"state": "off", "text": "#f39591"}
+          ]}}
         ]
       }
     ]

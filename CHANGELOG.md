@@ -1,5 +1,15 @@
 # HomePulse
 
+## 1.3.0
+
+- Browse buttons in the new group tree. Edit groups separately, with card-wide defaults at the top. Existing YAML remains compatible.
+- Keep the EcoPulse gradient or choose a solid card background. Adjust opacity independently of buttons and labels.
+- Set background colour and opacity for every button type and light row. Each field inherits separately across the card, group and button.
+- Choose independent colours for status text and icons using suggested states, custom values and numeric thresholds. Apply them to one button, a group or the whole card.
+- Match the combined alarm state and game server phases regardless of language or player count.
+- Adjust light slider thickness, fill, track and thumb without changing the touch target.
+- Request a 100 ms fade between brightness updates on lights that report transition support. Choose 0–500 ms in the visual editor. The existing update rate and final brightness handling are preserved.
+
 ## 1.2.0
 
 - Rename existing groups and show or hide their names in the Group tab. Group headings now show only the name and collapse arrow.

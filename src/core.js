@@ -17,6 +17,22 @@ function hpReading(entity) {
   return /^(unknown|unavailable|none|null|nan)$/i.test(s) ? '' : s;
 }
 
+function hpStatus(entity) {
+  if (!entity || String(entity.state).trim().toLowerCase()==='unavailable') return 'unavailable';
+  return hpReading(entity).toLowerCase() || 'unknown';
+}
+
+// Some YAML readers parse an unquoted on/off as a boolean.
+function hpStateKey(value) {
+  if (typeof value==='boolean') return value ? 'on' : 'off';
+  return String(value ?? '').trim().toLowerCase();
+}
+
+// Home Assistant LightEntityFeature.TRANSITION, combinable with other flags.
+function hpSupportsTransition(entity) {
+  return Boolean(entity?.attributes?.supported_features & 32);
+}
+
 function hpTimeLeft(end, now, da) {
   // Date.parse accepts bare years and malformed numeric inputs. Require an actual timestamp.
   const text = String(end ?? '').trim();
@@ -46,6 +62,9 @@ function model(item, states = {}, lang = 'da', now = Date.now()) {
   const extra = states[item.secondary2_entity];
   const raw = hpReading(main);
   const state = raw.toLowerCase();
+  // Match colour rules before applying localisation, units or player counts.
+  let status = hpStatus(main);
+  let numeric = hpNumber(raw);
   const sub = hpReading(secondary);
   const mode = sub.toLowerCase();
   const attrs = main?.attributes || {};
@@ -66,6 +85,7 @@ function model(item, states = {}, lang = 'da', now = Date.now()) {
       disabled = !['on', 'off'].includes(state);
       const n = hpNumber(attrs.brightness);
       if (on && n !== null && n > 0 && n <= 255) brightness = Math.max(1, Math.round(100 * n / 255));
+      numeric = brightness || null;
       value = disabled ? unknown : brightness ? brightness + ' %'
         : on ? (da ? 'Tændt' : 'On') : (da ? 'Slukket' : 'Off');
       break;
@@ -75,6 +95,8 @@ function model(item, states = {}, lang = 'da', now = Date.now()) {
       icon = attrs.icon || 'mdi:power-plug';
       const source = item.secondary_entity ? secondary : main;
       const n = hpNumber(hpReading(source));
+      numeric = n;
+      if (n === null) status = hpStatus(source);
       const unit = source?.attributes?.unit_of_measurement || 'W';
       value = label(name, (n === null ? '—' : decimal(n.toFixed(1))) + ' ' + unit);
       break;
@@ -85,6 +107,8 @@ function model(item, states = {}, lang = 'da', now = Date.now()) {
       icon = on ? 'mdi:cctv-off' : 'mdi:cctv';
       used = true;
       const missing = disabled || (!on && item.secondary_entity && !sub);
+      status = disabled ? hpStatus(main) : missing ? hpStatus(secondary) :
+        on ? 'private' : mode === 'off' ? 'detection_off' : 'active';
       if (missing) { tone = 'muted'; value = unknown; }
       else if (on) { tone = 'red'; value = da ? 'Privat' : 'Private'; }
       else if (mode === 'off') { tone = 'gold'; value = da ? 'Personfilter fra' : 'Detection off'; }
@@ -97,6 +121,8 @@ function model(item, states = {}, lang = 'da', now = Date.now()) {
       on = on || mode === 'on';
       const off = state === 'off' && (!item.secondary_entity || mode === 'off');
       disabled = !on && !off;
+      status = on ? 'on' : off ? 'off' :
+        hpStatus(main)==='unavailable' || (item.secondary_entity && hpStatus(secondary)==='unavailable') ? 'unavailable' : 'unknown';
       icon = on ? 'mdi:shield-check' : 'mdi:shield-alert-outline';
       value = disabled ? unknown : yn(on);
       tone = disabled ? 'muted' : on ? 'green' : 'red';
@@ -126,6 +152,7 @@ function model(item, states = {}, lang = 'da', now = Date.now()) {
       icon = 'mdi:printer-3d';
       if (!on) { value = state === 'off' ? (da ? 'Slukket' : 'Off') : unknown; break; }
       const ready = mode === 'idle' || mode === 'ready';
+      status = ready ? 'idle' : hpStatus(secondary);
       const printing = mode === 'printing';
       const stage = ready ? (da ? 'Klar' : 'Ready') : printing ? (da ? 'Printer' : 'Printing')
         : mode === 'paused' ? (da ? 'På pause' : 'Paused')
@@ -141,6 +168,7 @@ function model(item, states = {}, lang = 'da', now = Date.now()) {
       icon = 'mdi:server';
       const n = hpNumber(raw);
       const valid = n !== null && n >= 0 && n <= 100;
+      if (!valid) { numeric = null; if (raw) status='unknown'; }
       value = (valid ? Math.round(n) : '—') + ' %';
       tone = valid ? 'gold' : 'muted';
       disabled = !valid;
@@ -154,12 +182,13 @@ function model(item, states = {}, lang = 'da', now = Date.now()) {
     case 'log': {
       icon = 'mdi:text-box-outline';
       const n = hpNumber(raw);
-      if (!Number.isSafeInteger(n) || n < 0) { tone = 'muted'; value = unknown; }
+      if (!Number.isSafeInteger(n) || n < 0) { tone = 'muted'; value = unknown; numeric=null; if (raw) status='unknown'; }
       else { tone = n ? 'red' : 'green'; value = String(n); }
       break;
     }
     case 'backup': {
       const good = ['all good', 'ok', 'success'].includes(state);
+      if (good) status = 'ok';
       icon = good ? 'mdi:cloud-check-outline' : 'mdi:cloud-alert';
       tone = !raw ? 'muted' : good ? 'green' : 'red';
       value = good ? (da ? 'Alt OK' : 'All good') : raw || unknown;
@@ -180,7 +209,63 @@ function model(item, states = {}, lang = 'da', now = Date.now()) {
   if (!used && item.secondary_entity) lines.push(label(name, plain(secondary)));
   if (!used2 && item.secondary2_entity) lines.push(label(item.secondary2_name, plain(extra)));
   if (item.icon && !(item.kind === 'camera' && item.icon === 'mdi:cctv' && on)) icon = item.icon;
-  return { value, tone, icon, lines, on, disabled, brightness };
+  return { value, tone, icon, lines, on, disabled, brightness, status, numeric };
+}
+
+function hpSuggestedStates(items, states) {
+  const known = {
+    alarm:['on','off'],game:['on','off','starting','stopping'],light:['on','off'],
+    power:['on','off'],ping:['on','off'],camera:['private','active','detection_off'],
+    lock:['locked','unlocked','locking','unlocking','jammed'],
+    printer:['off','idle','printing','paused'],backup:['ok','error']
+  };
+  const result = new Set();
+  for (const item of items) {
+    const entity=states?.[item.entity];
+    const suggestions=known[item.kind] || (/^(switch|binary_sensor|input_boolean|light|fan)\./.test(item.entity) ? ['on','off'] : []);
+    for (const key of suggestions) result.add(key);
+    if (Array.isArray(entity?.attributes?.options)) {
+      for (const option of entity.attributes.options) result.add(String(option).trim().toLowerCase());
+    }
+    const {status}=model(item,states);
+    if (hpNumber(status)===null) result.add(status);
+  }
+  result.add('unknown');
+  result.add('unavailable');
+  return [...result].filter(Boolean);
+}
+
+// Each channel can come from a different scope. A matching lower bound includes
+// the boundary, works for decimals, and does not depend on the order of the rows.
+function hpResolveColors(owners, state, number) {
+  const colors = {};
+  const valid = value => typeof value==='string' && /^#[0-9a-f]{6}$/i.test(value);
+  for (const owner of owners) {
+    const s = owner?.style;
+    if (!s) continue;
+    if (valid(s.secondary_color)) colors.text=s.secondary_color;
+    if (valid(s.icon_color)) colors.icon=s.icon_color;
+    if (state && Array.isArray(s.state_colors)) {
+      for (const rule of s.state_colors) {
+        if (hpStateKey(rule?.state)!==state) continue;
+        if (valid(rule.text)) colors.text=rule.text;
+        if (valid(rule.icon)) colors.icon=rule.icon;
+      }
+    }
+    if (!Number.isFinite(number) || !Array.isArray(s.thresholds)) continue;
+    const best={text:-Infinity,icon:-Infinity};
+    for (const rule of s.thresholds) {
+      const min=hpNumber(rule?.min);
+      if (min===null || min>number) continue;
+      for (const channel of ['text','icon']) {
+        if (min>=best[channel] && valid(rule[channel])) {
+          colors[channel]=rule[channel];
+          best[channel]=min;
+        }
+      }
+    }
+  }
+  return colors;
 }
 
 function getAction(item, gesture) {
