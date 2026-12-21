@@ -1,18 +1,43 @@
 # HomePulse
 
-A Home Assistant dashboard card for controlling lights and devices and checking sensor readings. Drag a slider to dim a light as you move.
+A Home Assistant dashboard card for lights, speakers, switches and sensors. Drag a slider to dim the lights or adjust the volume as you move.
 
 <img src="assets/homepulse.png" width="916" alt="HomePulse greenhouse dashboard alongside its expandable group tree">
 
-*A fictional greenhouse using simulated readings. Each grow light shows the measured light level and soil moisture. The two colours change independently. See the [example configuration](demo/showcase.json).*
+*A fictional greenhouse with grow lights, sensor readings and a speaker. See the [example configuration](demo/showcase.json).*
 
-<!-- preview-digest: c6390578f83bf1f139bf0df280f3af39fcebb50832a34eaff5e5e39667cad155 -->
+<!-- preview-digest: 15ccf488997eacc99570443d484dc541e524ae587bb02fac00c227b22f152eb6 -->
 
 ## Installation
 
 Add `direhawks/homepulse` to HACS as a custom Dashboard repository, install HomePulse and refresh Home Assistant. For manual installation, copy [homepulse-card.js](https://github.com/direhawks/homepulse/releases/latest/download/homepulse-card.js) to `/config/www/` and register `/local/homepulse-card.js` as a JavaScript module.
 
-Add **HomePulse** in the dashboard editor. Leave width and height on Auto to fit the Masonry column. The editor supports English and Danish.
+Add **HomePulse** in the dashboard editor. Leave width and height on Auto to fit the Masonry column or set a width in pixels or percent, e.g. `width: "75%"`. The editor supports English and Danish.
+
+## Speaker volume
+
+Choose **Volume** as the button type and select a `media_player` that supports setting the volume. The slider follows changes from the player. Tapping the name or icon does nothing by default. When the player is off, unavailable or lacks a usable volume level, the slider is disabled.
+
+Set the limit, dimensions and colours under **Volume** for the card, group or button. The example changes colour at 60% and limits this slider to 80%. Other controls can still raise the volume above that limit. Use `show_volume_state: false` or `show_volume_level: false` alongside `kind` to hide either part of the status.
+
+```yaml
+type: custom:homepulse-card
+language: en
+groups:
+  - items:
+      - kind: volume
+        entity: media_player.lounge
+        name: Volume
+        style:
+          volume_max: 80
+          volume_width: 50
+          volume_height: 30
+          volume_radius: 12
+          volume_color: "#4355b9"
+          volume_rail_color: "#232740"
+          thresholds:
+            - {min: 60, fill: "#ffc374", icon_source: "mdi:volume-high"}
+```
 
 ## Edit the card
 

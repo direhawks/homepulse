@@ -59,10 +59,27 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--fg);outline-off
 .row .labels .state{font-size:var(--second)}
 .row:has(.slider:not([hidden])) .control{flex:1 1 calc(54% - 3px);min-width:min(100%,calc(var(--icon) + 24px + max(var(--name),var(--second))))}
 .slider{--thumb-height:max(15px,calc(var(--track-height) + 4px));flex:1 1 calc(46% - 3px);min-width:min(100%,60px);position:relative;width:100%;appearance:none;touch-action:pan-y;height:44px;background:transparent;z-index:1}
-.slider::-webkit-slider-runnable-track{height:var(--track-height);border-radius:15px;background:linear-gradient(90deg,var(--fill) var(--progress),var(--rail) var(--progress))}
+.slider::-webkit-slider-runnable-track{height:var(--track-height);border-radius:var(--track-radius,15px);background:linear-gradient(90deg,var(--fill) var(--progress),var(--rail) var(--progress))}
 .slider::-webkit-slider-thumb{appearance:none;width:7px;height:var(--thumb-height);border-radius:4px;background:var(--thumb,var(--gold));box-shadow:0 0 0 1px color-mix(in srgb,var(--base) 15%,transparent);margin-top:calc((var(--track-height) - var(--thumb-height))/2)}
-.slider::-moz-range-track{height:var(--track-height);border-radius:15px;background:linear-gradient(90deg,var(--fill) var(--progress),var(--rail) var(--progress))}
+.slider::-moz-range-track{height:var(--track-height);border-radius:var(--track-radius,15px);background:linear-gradient(90deg,var(--fill) var(--progress),var(--rail) var(--progress))}
 .slider::-moz-range-thumb{width:7px;height:var(--thumb-height);border:0;border-radius:4px;background:var(--thumb,var(--gold))}
+/* Volume uses the whole filled track as the handle, with a 44px touch target. */
+ha-card.single-volume{box-shadow:none}
+ha-card.single-volume:not(.light){border-color:#383838}
+.single-volume .tile{border-color:transparent}
+[data-kind=volume]{padding:1px min(var(--pad),5cqi);--tone:#4355b9}
+[data-kind=volume] .icon{background:color-mix(in srgb,var(--icon-color,var(--tone)) 18%,transparent)}
+[data-kind=volume] .name{font-weight:500;letter-spacing:normal}
+[data-kind=volume] .state{color:var(--second-color,var(--dim));font-weight:400}
+[data-kind=volume] .slider{--rail:#232740;height:44px}
+.light [data-kind=volume] .slider{--rail:#dce1f6}
+[data-kind=volume] .slider::-webkit-slider-thumb{opacity:0;width:1px}
+[data-kind=volume] .slider::-moz-range-thumb{opacity:0;width:1px}
+ha-card:not(.edit) [data-kind=volume] .slider:disabled{opacity:.42;cursor:default}
+@container unit (min-width:178px){
+  [data-kind=volume].row:has(.slider) .control{flex:1 1 0;min-width:min(100%,max(90px,calc(var(--icon) + 32px + 4 * var(--name))))}
+  [data-kind=volume] .slider{flex:0 1 var(--volume-width);max-width:max(60px,calc(100% - max(90px,var(--icon) + 32px + 4 * var(--name)) - 6px))}
+}
 .edit .slider{pointer-events:none}
 .edit .tile.selected{border-style:dashed;border-color:var(--dim)}
 .empty{padding:15px;color:var(--dim);font-size:14px}

@@ -34,6 +34,16 @@
         ]
       },
       {
+        "title": "Musik",
+        "columns": 1,
+        "items": [
+          {"kind": "volume", "entity": "media_player.demo_radio", "name": "Højttaler", "icon": "mdi:speaker",
+           "style": {"min_height": 58, "icon_size": 20, "icon_color": "#91afff", "secondary_size": 12,
+             "volume_color": "#718de0", "volume_rail_color": "#303c55",
+             "thresholds": [{"min": 60, "fill": "#ffc374", "icon_source": "mdi:volume-high"}]}}
+        ]
+      },
+      {
         "title": "Vanding og ventilation",
         "layout": "tiles",
         "columns": 6,
@@ -56,6 +66,7 @@
     ]
   },
   "states": {
+    "media_player.demo_radio": {"state": "playing", "attributes": {"volume_level": 0.38, "supported_features": 4}},
     "sensor.demo_air_temp": {"state": "23.4", "attributes": {"unit_of_measurement": "°C"}},
     "sensor.demo_air_humidity": {"state": "64", "attributes": {"unit_of_measurement": "%"}},
     "sensor.demo_soil": {"state": "41", "attributes": {"unit_of_measurement": "%"}},

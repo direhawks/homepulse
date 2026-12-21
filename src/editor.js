@@ -3,6 +3,7 @@ const hpIcons = [
   'mdi:check-circle','mdi:close-circle','mdi:alert','mdi:help-circle-outline',
   'mdi:shield-check','mdi:shield-off-outline','mdi:lock','mdi:lock-open-variant',
   'mdi:play-circle','mdi:stop-circle','mdi:timer-sand','mdi:progress-clock',
+  'mdi:speaker','mdi:speaker-multiple','mdi:volume-off','mdi:volume-low','mdi:volume-medium','mdi:volume-high',
   'mdi:server','mdi:server-off','mdi:lightbulb-on','mdi:lightbulb-outline',
   'mdi:lightbulb','mdi:lamp','mdi:floor-lamp','mdi:sofa','mdi:bed','mdi:ceiling-light',
   'mdi:television','mdi:desk','mdi:alarm-light','mdi:desktop-classic','mdi:power-socket-eu',
@@ -105,6 +106,12 @@ class HomePulseEditor extends HTMLElement {
     const owner = this.styleTarget;
     return hpStyle(owner === this.item ? owner : null, this.config, owner === this.config ? null : this.group);
   }
+  get hasVolume() {
+    const owner = this.styleTarget;
+    return owner === this.config || (owner === this.group
+      ? owner.items.some(i=>i.kind==='volume') : owner.kind==='volume');
+  }
+  get volumeRail() { return this.lightTheme ? '#dce1f6' : hpVolumeDefaults.volume_rail_color; }
   get language() { return this.config?.language === 'en' ? 'en' : 'da'; }
   get theme() {
     const theme = this.config?.theme;
@@ -125,6 +132,9 @@ class HomePulseEditor extends HTMLElement {
         const hex = this.shadowRoot.querySelector('[data-background-hex]');
         this.shadowRoot.querySelector('[name="style.background_color"]').value = this.tileBase;
         if (hex !== this.shadowRoot.activeElement) hex.value = this.tileBase;
+      }
+      if (this.panel === 'volume' && !this.effectiveStyle.volume_rail_color) {
+        this.shadowRoot.querySelector('[name="style.volume_rail_color"]').value = this.volumeRail;
       }
     }
     this.showFadeSupport();
@@ -298,12 +308,14 @@ class HomePulseEditor extends HTMLElement {
       colors: ['mdi:palette-outline',t('Faste farver','Base colours')],
       rules: ['mdi:palette-swatch-outline',t('Tilstande og grænseværdier','States and thresholds')],
       slider: ['mdi:tune-variant',t('Lysskyder og overgang','Light slider and fade')],
+      volume: ['mdi:volume-high',t('Lydstyrke','Volume')],
       space: ['mdi:border-outside',t('Form, afstand og marginer','Shape, spacing and margins')],
       copy: ['mdi:content-copy',all ? t('Nulstil fælles stil','Reset global style') : t('Kopiér eller nulstil stil','Copy or reset style')]
     };
     const basics = all ? ['card','surface'] : group ? ['group','layout','order'] : ['item','icon','extra','move','actions'];
     const hasLights = all || (group ? this.group.layout === 'lights' || this.group.items.some(i=>i.kind==='light') : this.item.kind==='light');
-    const style = ['visibility','background','sizes','colors','rules',...(hasLights?['slider']:[]),'space','copy'];
+    const style = ['visibility','background','sizes','colors','rules',...(hasLights?['slider']:[]),
+      ...(this.hasVolume?['volume']:[]),'space','copy'];
     const back = (go,text) => `<button type="button" class="back" data-go="${go}">${icon('mdi:arrow-left')}<span>${esc(text)}</span></button>`;
     const key = this.panel;
     if (basics.includes(key) || style.includes(key)) {
@@ -392,8 +404,6 @@ class HomePulseEditor extends HTMLElement {
     };
 
     const layoutPanel = () => {
-      const pixels = (name, label, min) => field(name, label, config[name] === 'auto' ? '' : config[name],
-        `type="number" min="${min}" max="4096" placeholder="Auto"`);
       const heading = config.show_title === true || hpShowTitle(config);
       const titles = config.show_group_titles !== false;
       return `<label class="check"><input name="show_title" type="checkbox" ${heading ? 'checked' : ''}>${t('Vis overskrift', 'Show card heading')}</label>
@@ -403,8 +413,10 @@ class HomePulseEditor extends HTMLElement {
         <div class="two">
           ${select('language', t('Sprog', 'Language'), {da:'Dansk', en:'English'}, this.language)}
           ${select('theme', t('Tema', 'Theme'), {auto:'Auto', dark:t('Mørkt','Dark'), light:t('Lyst','Light')}, config.theme || 'auto')}
-          ${pixels('width', t('Bredde i px', 'Width in px'), 120)}
-          ${pixels('height', t('Højde i px', 'Height in px'), 100)}
+          ${field('width', t('Bredde i px eller %','Width in px or %'), config.width === 'auto' ? '' : config.width,
+            'placeholder="Auto" autocomplete="off" spellcheck="false"')}
+          ${field('height', t('Højde i px','Height in px'), config.height === 'auto' ? '' : config.height,
+            'type="number" min="100" max="4096" placeholder="Auto"')}
         </div>
         <div class="line"><small>${t('Tomme felter følger kolonnen og indholdet.', 'Empty fields follow the column and content.')}</small>${button('auto-size', 'Auto')}</div>
         <h3>${t('Kortets marginer i px','Card margins in px')}</h3>
@@ -451,7 +463,7 @@ class HomePulseEditor extends HTMLElement {
       ${reset(key,label,target)}</div>`;
     const itemPanel = () => {
       const kinds = {
-        button:t('Knap','Button'), light:t('Lampe','Light'), power:t('Elforbrug','Power'),
+        button:t('Knap','Button'), light:t('Lampe','Light'), volume:t('Lydstyrke','Volume'), power:t('Elforbrug','Power'),
         camera:t('Kamera','Camera'), ping:'Ping', alarm:'Alarm', game:t('Spilserver','Game server'),
         printer:t('3D-printer','3D printer'), server:t('Serverbatteri','Server battery'),
         log:t('Logfejl','Log errors'), backup:'Backup', lock:t('Lås','Lock')
@@ -460,7 +472,9 @@ class HomePulseEditor extends HTMLElement {
           ${field('name', t('Knapnavn','Button name'), item.name, 'placeholder="Auto"')}
           ${select('kind', t('Type','Type'), kinds, item.kind || 'button')}
         </div>
-        ${entity('entity', t('Primær entitet','Primary entity'), item.entity, 'light.…')}
+        ${entity('entity', t('Primær entitet','Primary entity'), item.entity, item.kind==='volume'?'media_player.…':'light.…')}
+        ${item.kind==='volume' ? `<small>${t('Vælg en media_player, der understøtter justering af lydstyrken.',
+          'Choose a media_player that supports setting the volume.')}</small>` : ''}
         ${showInfo('show_primary',t('Vis primær status','Show primary status'))}
         <small>${item.kind==='printer'
           ? t('Skjul fx Slukket her. Printerstatus og resttid styres under Sekundære entiteter.',
@@ -515,6 +529,7 @@ class HomePulseEditor extends HTMLElement {
 
     const stylePanel = key => {
       const light = item?.kind === 'light';
+      const volume = !all && !group && item?.kind === 'volume';
       const style = this.effectiveStyle;
       if (key === 'visibility') return `
         ${showInfo('show_primary',t('Vis primær status','Show primary status'))}
@@ -541,8 +556,8 @@ class HomePulseEditor extends HTMLElement {
           button('paste-style',t('Indsæt stil','Paste style'), !this.clipboard)}
           ${button('reset-style',all ? t('Nulstil globale værdier','Reset global settings') : t('Nulstil','Reset'))}</div>`;
       if (key === 'sizes') return `${number('name_size', t('Knapnavn','Button name'), 13, ...hpTextRange, true)}
-        ${number('secondary_size', t('Sekundær tekst','Secondary text'), 12, ...hpTextRange, true)}
-        ${number('icon_size', t('Ikon','Icon'), light ? 18 : 22, ...hpIconRange, true)}
+        ${number('secondary_size', t('Sekundær tekst','Secondary text'), volume ? 11 : 12, ...hpTextRange, true)}
+        ${number('icon_size', t('Ikon','Icon'), light || volume ? 18 : 22, ...hpIconRange, true)}
         <small>${t(`Tekst op til ${hpTextRange[1]} px og ikoner op til ${hpIconRange[1]} px. Ikonet tilpasses knappens bredde.`,
           `Text up to ${hpTextRange[1]} px and icons up to ${hpIconRange[1]} px. Icons scale down to fit the button.`)}</small>`;
       if (key === 'colors') {
@@ -577,13 +592,32 @@ class HomePulseEditor extends HTMLElement {
           ${number('transition_ms',t('Overgang i ms','Fade in ms'),100,0,500,true,'ms')}
           <small>${!group && !all ? '<b data-fade-support></b> ' : ''}
             ${t('Vælg 0 for at bruge lampens normale indstilling.','Set 0 to use the usual device settings.')}</small>`;
+      if (key === 'volume') return `
+        ${number('volume_max',t('Maks. lydstyrke (%)','Max volume (%)'),hpVolumeDefaults.volume_max,1,100,true,'%')}
+        <small>${t('Grænsen gælder kun for lydstyrkeskyderen i HomePulse.',
+          'This limit only applies to the volume slider in HomePulse.')}</small>
+        <h3>${t('Visning','Display')}</h3>
+        ${showInfo('show_volume_state',t('Vis afspilningsstatus','Show playback state'))}
+        ${showInfo('show_volume_level',t('Vis lydstyrke i procent','Show volume percentage'))}
+        ${visible.show_primary === false ? `<small>${t('Slå Vis primær status til under Visning af status for at se teksten.',
+          'Enable Show primary status under Status visibility to see the text.')}</small>` : ''}
+        <h3>${t('Skyder','Slider')}</h3>
+        ${number('volume_width',t('Bredde (%)','Width (%)'),hpVolumeDefaults.volume_width,15,85,true,'%')}
+        ${number('volume_height',t('Tykkelse i px','Thickness in px'),hpVolumeDefaults.volume_height,2,40,true)}
+        ${number('volume_radius',t('Hjørneradius i px','Corner radius in px'),hpVolumeDefaults.volume_radius,0,32,true)}
+        <div class="two">
+          ${color('volume_color',t('Aktiv','Fill'),hpVolumeDefaults.volume_color)}
+          ${color('volume_rail_color',t('Baggrund','Track'),this.volumeRail)}
+        </div>
+        <small>${t('Under Tilstande og grænseværdier kan du ændre skyderens farve efter lydstyrken.',
+          'Use States and thresholds to change the slider colour with the volume.')}</small>`;
       return `<h3>${t('Afstand og form i px','Spacing and shape in px')}</h3>
         <div class="two">
-          ${number('min_height',t('Min. højde','Min height'),light ? 52 : 80,32,320)}
+          ${number('min_height',t('Min. højde','Min height'),volume ? 48 : light ? 52 : 80,32,320)}
           ${number('radius',t('Hjørneradius','Corner radius'),11)}
-          ${number('padding',t('Indvendig afstand','Inner padding'),8)}
-          ${number('gap',t('Mellemrum','Gap'),4)}
-          ${number('icon_gap',t('Luft efter ikon','Gap after icon'),3)}
+          ${number('padding',volume ? t('Luft i siderne','Side padding') : t('Indvendig afstand','Inner padding'),volume ? 20 : 8)}
+          ${number('gap',t('Mellemrum','Gap'),volume ? 2 : 4)}
+          ${number('icon_gap',t('Luft efter ikon','Gap after icon'),volume ? 5 : 3)}
         </div>
         <h3>${t('Ydre marginer i px','Outer margins in px')}</h3>
         <div class="two">${Object.entries(sides).map(([side,label]) => number('margin_' + side,label,0)).join('')}</div>`;
@@ -633,7 +667,8 @@ class HomePulseEditor extends HTMLElement {
       colors.setContext({
         owner, parents:owner===config ? [] : owner===g ? [config] : [config,g],
         items:owner===config ? config.groups.flatMap(group=>group.items) : owner===g ? g.items : [item],
-        states:this._hass?.states || {}, language:this.language, iconSize:this.effectiveStyle.icon_size
+        states:this._hass?.states || {}, language:this.language, iconSize:this.effectiveStyle.icon_size,
+        hasVolume:this.hasVolume
       });
     }
     if (selector) root.querySelector(selector)?.focus({preventScroll:true});
@@ -684,10 +719,31 @@ class HomePulseEditor extends HTMLElement {
     let value = field.value;
     if (field.type === 'checkbox') value = field.checked;
     if (path === 'group.show_title') value = value === '' ? undefined : value === 'true';
+    if (path === 'width') {
+      const raw=value.trim(), percent=hpWidthPercent(raw);
+      this.message();
+      if (percent!=null) value=percent+'%';
+      else if (!raw || raw.toLowerCase()==='auto') {
+        if (!final) return;
+        value='auto';
+      } else if (/^\d+$/.test(raw)) {
+        // A short value can still become a percentage while typing.
+        if (!final && (+raw<120 || +raw>4096)) return;
+        value=Math.max(120,Math.min(4096,Number(raw)));
+      } else {
+        if (final) {
+          field.value=this.config.width==='auto' ? '' : this.config.width ?? '';
+          this.message(this.tr('Brug 120–4096 px eller 1–100 %, fx 320 eller 75%.',
+            'Use 120–4096 px or 1–100%, e.g. 320 or 75%.'),true);
+        }
+        return;
+      }
+      if (final) field.value=value==='auto' ? '' : value;
+    }
     if (field.type === 'number' || field.type === 'range') {
       if (value === '') {
         if (!final && (path !== 'group.columns' || field.validity.badInput)) return;
-        value = path === 'height' || path === 'width' ? 'auto' : undefined;
+        value = path === 'height' ? 'auto' : undefined;
       } else {
         if (!final && !field.validity.valid) return;
         const max = field.max === '' ? Number.MAX_SAFE_INTEGER : Number(field.max);

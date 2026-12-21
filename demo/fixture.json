@@ -60,6 +60,7 @@
     ]
   },
   "states": {
+    "media_player.demo_speaker": {"state": "idle", "attributes": {"friendly_name": "Højttaler", "volume_level": 0.3, "supported_features": 4}},
     "lock.demo_front_door": {"state": "unlocked", "attributes": {"friendly_name": "Dørlås"}},
     "input_boolean.demo_watch_mode": {"state": "off", "attributes": {"friendly_name": "Vagttilstand"}},
     "script.demo_alarm_toggle": {"state": "off", "attributes": {"friendly_name": "Skift alarmtilstand"}},

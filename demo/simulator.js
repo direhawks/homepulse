@@ -70,7 +70,10 @@
     const action=domain+'.'+service;
     const dest=target?.entity_id ?? data.entity_id;
     const ids=Array.isArray(dest)?dest:dest?[dest]:[];
-    if(action===alarm.tap_action.perform_action) {
+    if (action==='media_player.volume_set' && ids.length) {
+      for (const id of ids) set(id,entry(id),{volume_level:data.volume_level});
+      notes(label(ids[0])+' · '+Math.round(data.volume_level*100)+'%');
+    } else if(action===alarm.tap_action.perform_action) {
       const active=entry(alarm.entity)==='on'||entry(alarm.secondary_entity)==='on';
       set(alarm.entity,active?'off':'on'); set(alarm.secondary_entity,'off');
       notes(active?'Alarm slået fra':'Alarm slået til');
@@ -188,6 +191,7 @@
     clone.querySelector('.tile').classList.remove('selected');
     clone.querySelector('.control').removeAttribute('data-item');
     clone.querySelector('.slider')?.removeAttribute('data-light');
+    clone.querySelector('.slider')?.removeAttribute('data-volume');
     frame.append(clone);
     sample.replaceChildren(css,frame);
   }
