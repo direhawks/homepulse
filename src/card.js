@@ -295,8 +295,8 @@ class HomePulseCard extends HTMLElement {
     this.entries.clear();
     const style = document.createElement('style');
     const margins = hpSides.map(side=>hpOuterMargin(config,side));
-    style.textContent = HP_CSS + (margins.some(Boolean)
-      ? ':host{box-sizing:border-box;padding:'+margins.join('px ')+'px}' : '');
+    this.style.setProperty('--hp-outer-margins',margins.join('px ')+'px');
+    style.textContent = HP_CSS;
     const surface = this.surface = document.createElement('ha-card');
     // Apply alpha to the fill alone. Gradient stops still follow live theme changes.
     const {color,opacity} = hpBackground(config);

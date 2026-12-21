@@ -6,7 +6,7 @@ A Home Assistant dashboard card for lights, speakers, switches and sensors. Drag
 
 *A fictional greenhouse with grow lights, sensor readings and a speaker. See the [example configuration](demo/showcase.json).*
 
-<!-- preview-digest: 4be47fb79ec294aa230f38c746ab05d55484b724bf92031057227a853f23f1af -->
+<!-- preview-digest: 8ce0bfa8957c8b7c7effee27b9a1d4d3f8be12f01637074dd3258ddb65367547 -->
 
 ## Installation
 

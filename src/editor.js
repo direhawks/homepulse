@@ -888,7 +888,7 @@ class HomePulseEditor extends HTMLElement {
       delete this.config.card_margin;
       return this.commit(true);
     }
-    if (cmd.startsWith('reset-appearance.')) {
+    if (cmd?.startsWith('reset-appearance.')) {
       const appearance = this.config.appearance;
       delete appearance[cmd.split('.')[1]];
       if (!Object.keys(appearance).length) delete this.config.appearance;

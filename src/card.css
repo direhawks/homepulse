@@ -1,4 +1,4 @@
-:host{display:block;min-width:0;max-width:100%;font-family:var(--ha-font-family-body,system-ui,-apple-system,sans-serif);-webkit-tap-highlight-color:transparent}
+:host{display:block;box-sizing:border-box;padding:var(--hp-outer-margins,0px);min-width:0;max-width:100%;font-family:var(--ha-font-family-body,system-ui,-apple-system,sans-serif);-webkit-tap-highlight-color:transparent}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 ha-card{
