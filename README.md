@@ -4,9 +4,9 @@ A Home Assistant dashboard card for controlling lights and devices and checking 
 
 <img src="assets/homepulse.png" width="916" alt="HomePulse greenhouse dashboard alongside its expandable group tree">
 
-*A fictional greenhouse using simulated readings. The grow lights hide the percentage but keep their sliders. See the [example configuration](demo/showcase.json).*
+*A fictional greenhouse using simulated readings. The grow lights show a lux sensor under each name and hide the brightness percentage. See the [example configuration](demo/showcase.json).*
 
-<!-- preview-digest: 780c8a0c9e9402435e802c47f21d505abecd8ead050ea3151b1b78e5f8f9bebd -->
+<!-- preview-digest: c6b8217b45349e16507d67b2c7cdcbe3d303fc1a3ddc8f43cfbbe2cbb1f8935b -->
 
 ## Installation
 
@@ -20,7 +20,8 @@ Add **HomePulse** in the dashboard editor. Leave width and height on Auto to fit
 - **Edit** beside a group opens its name, visibility, layout and style. Hidden groups remain accessible in the editor.
 - Under **Layout and spacing**, set **Columns** to a fixed number for tiles or light rows, including half-width groups. Existing YAML such as `columns: 6` now keeps six columns at every width. Select **Auto** or omit `columns` for a responsive layout.
 - Expand a group to add or edit a button, change its icon, show two extra readings or assign tap, hold, double-tap and icon actions.
-- In **Name and entity**, turn off **Show primary status** (`show_primary: false`) to hide a camera's status or a printer's Off text. In **Secondary entities**, control each reading separately (`show_secondary`, `show_secondary2`), including printer stage and time remaining. All three default to on. Icons, rules and actions still use the live values.
+- **Status visibility** controls the primary status and two secondary readings separately on the card, group or button. Set `show_primary`, `show_secondary` or `show_secondary2` directly on that level. All default to on. Hidden readings still drive icons, rules and actions.
+- **Base colours** sets a separate colour for each secondary entity via `style.secondary_entity_color` and `style.secondary2_entity_color`. Both fall back to the existing status text colour.
 - Use **Remove button** or **Remove group** at the bottom of its menu. Check the name before confirming. Removing a group also removes its buttons from the card.
 
 Each button inherits settings from its group, then the card. Use ↺ to reset a single field. Names and secondary text support 9–160 px. Icons support 12–512 px and scale down to fit the button.
@@ -53,14 +54,17 @@ groups:
   - title: Grow lights
     gap_after: 20
     layout: lights
+    show_primary: false
     style:
       icon_size: 26
+      secondary_entity_color: "#9edac0"
       slider_height: 8
       slider_color: "#8fdaac"
       transition_ms: 100
     items:
       - kind: light
         entity: light.basil
+        secondary_entity: sensor.basil_lux
         name: Basil
         icon: mdi:leaf
         style:

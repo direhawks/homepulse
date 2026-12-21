@@ -283,6 +283,7 @@ class HomePulseEditor extends HTMLElement {
       actions: ['mdi:gesture-double-tap',t('Tryk og handlinger','Tap actions')],
       move: ['mdi:swap-vertical',t('Flyt, kopiér eller fjern knappen','Move, copy or remove button')],
       background: ['mdi:format-color-fill',t('Knapbaggrund og opacitet','Button background and opacity')],
+      visibility: ['mdi:eye-outline',t('Visning af status','Status visibility')],
       sizes: ['mdi:format-size',t('Tekst- og ikonstørrelse','Text and icon sizes')],
       colors: ['mdi:palette-outline',t('Faste farver','Base colours')],
       rules: ['mdi:palette-swatch-outline',t('Tilstande og grænseværdier','States and thresholds')],
@@ -292,7 +293,7 @@ class HomePulseEditor extends HTMLElement {
     };
     const basics = all ? ['card','surface'] : group ? ['group','layout','order'] : ['item','icon','extra','move','actions'];
     const hasLights = all || (group ? this.group.layout === 'lights' || this.group.items.some(i=>i.kind==='light') : this.item.kind==='light');
-    const style = ['background','sizes','colors','rules',...(hasLights?['slider']:[]),'space','copy'];
+    const style = ['visibility','background','sizes','colors','rules',...(hasLights?['slider']:[]),'space','copy'];
     const back = (go,text) => `<button type="button" class="back" data-go="${go}">${icon('mdi:arrow-left')}<span>${esc(text)}</span></button>`;
     const key = this.panel;
     if (basics.includes(key) || style.includes(key)) {
@@ -429,8 +430,15 @@ class HomePulseEditor extends HTMLElement {
         <small>${t('Gælder frem til næste gruppe, enten til højre eller nedenunder.',
           'Sets the space to the next group, to the right or below.')}</small>`;
 
-    const showInfo = (key, label) => `<label class="check info-toggle">
-      <input type="checkbox" name="${key}" ${item[key] !== false ? 'checked' : ''}>${label}</label>`;
+    const target = this.styleTarget, all = target === config, group = target === g;
+    const visible = hpVisibility(config,all ? null : g,all || group ? null : item);
+    const resetLabel = all ? t('Brug standard','Use default') : group
+      ? t('Følg alle knapper','Use global setting') : t('Følg gruppen','Use group setting');
+    const reset = (key,label,settings=target.style) => `<button type="button" class="restore" data-cmd="reset-${key}"
+      aria-label="${resetLabel} · ${label}" title="${resetLabel}" ${settings?.[key] == null ? 'disabled' : ''}>↺</button>`;
+    const showInfo = (key, label) => `<div class="property info-toggle">
+      <label class="check"><input type="checkbox" name="${key}" ${visible[key] !== false ? 'checked' : ''}>${label}</label>
+      ${reset(key,label,target)}</div>`;
     const itemPanel = () => {
       const kinds = {
         button:t('Knap','Button'), light:t('Lampe','Light'), power:t('Elforbrug','Power'),
@@ -496,13 +504,14 @@ class HomePulseEditor extends HTMLElement {
         ${manage('item', this.i, g.items.length)}`;
 
     const stylePanel = key => {
-      const target = this.styleTarget, all = target === config, group = target === g;
-      const own = target.style || {}, light = item?.kind === 'light';
+      const light = item?.kind === 'light';
       const style = this.effectiveStyle;
-      const resetLabel = all ? t('Brug standard','Use default') : group
-        ? t('Følg alle knapper','Use global setting') : t('Følg gruppen','Use group setting');
-      const reset = (key,label) => `<button type="button" class="restore" data-cmd="reset-${key}"
-        aria-label="${resetLabel} · ${label}" title="${resetLabel}" ${own[key] == null ? 'disabled' : ''}>↺</button>`;
+      if (key === 'visibility') return `
+        ${showInfo('show_primary',t('Vis primær status','Show primary status'))}
+        ${showInfo('show_secondary',t('Vis sekundær entitet 1','Show secondary entity 1'))}
+        ${showInfo('show_secondary2',t('Vis sekundær entitet 2','Show secondary entity 2'))}
+        <small>${t('Skjul kun teksten. Ikoner, farver og handlinger følger stadig entiteterne.',
+          'Only the text is hidden. Icons, colours and actions still follow the entities.')}</small>`;
       const number = (key, label, value, min = 0, max = 64, slider = false, unit = 'px') => {
         // Light rows and tiles use different icon sizes and minimum heights by default.
         const auto = (all || group) && (key === 'min_height' || key === 'icon_size') && style[key] == null;
@@ -526,11 +535,21 @@ class HomePulseEditor extends HTMLElement {
         ${number('icon_size', t('Ikon','Icon'), light ? 18 : 22, ...hpIconRange, true)}
         <small>${t(`Tekst op til ${hpTextRange[1]} px og ikoner op til ${hpIconRange[1]} px. Ikonet tilpasses knappens bredde.`,
           `Text up to ${hpTextRange[1]} px and icons up to ${hpIconRange[1]} px. Icons scale down to fit the button.`)}</small>`;
-      if (key === 'colors') return `<div class="three">
+      if (key === 'colors') {
+        const status = this.lightTheme ? '#586978' : '#9ca6b2';
+        return `<div class="three">
           ${color('name_color',t('Knapnavn','Name'),this.lightTheme?'#202e3a':'#e9eef4')}
-          ${color('secondary_color',t('Sekundær','Secondary'),this.lightTheme?'#586978':'#9ca6b2')}
+          ${color('secondary_color','Status',status)}
           ${color('icon_color',t('Ikon','Icon'),'#dfb974')}
-        </div>`;
+        </div>
+        <h3>${t('Sekundære entiteter','Secondary entities')}</h3>
+        <div class="two">
+          ${color('secondary_entity_color',t('Entitet 1','Entity 1'),style.secondary_color || status)}
+          ${color('secondary2_entity_color',t('Entitet 2','Entity 2'),style.secondary_color || status)}
+        </div>
+        <small>${t('Hver entitet bruger statusfarven, indtil du vælger en anden farve.',
+          'Each reading uses the status text colour until you choose its own colour.')}</small>`;
+      }
       if (key === 'rules') return `<homepulse-colors></homepulse-colors>`;
       if (key === 'background') return `<div class="tile-background">
           ${backgroundPicker('style.background_color',style.background_color,reset('background_color',t('Farve','Colour')))}
@@ -637,6 +656,11 @@ class HomePulseEditor extends HTMLElement {
     }
     const path = field.dataset.scale || field.name;
     if (!path) return;
+    if (hpVisibilityKeys.includes(path)) {
+      this.styleTarget[path] = field.checked;
+      root.querySelector(`[data-cmd="reset-${path}"]`).disabled = false;
+      return this.commit();
+    }
     if (field.hasAttribute('data-entity') && !final) this.suggest(field.value);
     const [scope, key] = path.split('.');
     const isAction = ['tap_action','hold_action','double_tap_action','icon_tap_action'].includes(scope);
@@ -697,6 +721,12 @@ class HomePulseEditor extends HTMLElement {
         return this.commit(true);
       }
       settings[key] = value;
+      if (path === 'style.secondary_color') {
+        const effective=this.effectiveStyle;
+        for (const key of ['secondary_entity_color','secondary2_entity_color']) {
+          if (!effective[key]) root.querySelector(`[name="style.${key}"]`).value=value;
+        }
+      }
       if (scope === 'style') root.querySelector(`[data-cmd="reset-${key}"]`).disabled = false;
       return this.commit();
     }
@@ -764,7 +794,7 @@ class HomePulseEditor extends HTMLElement {
       return;
     }
     if (cmd === 'copy-style') {
-      this.clipboard = structuredClone(this.styleTarget.style || {});
+      this.clipboard = {style:structuredClone(this.styleTarget.style || {}),...hpVisibility(this.styleTarget)};
       this.shadowRoot.querySelector('[data-cmd="paste-style"]').disabled = false;
       return this.message(this.tr('Stilen er kopieret.', 'Style copied.'));
     }
@@ -774,8 +804,11 @@ class HomePulseEditor extends HTMLElement {
     }
     if (cmd === 'paste-style' || cmd.startsWith('reset-')) {
       const owner = this.styleTarget;
-      if (cmd === 'paste-style') owner.style = structuredClone(this.clipboard);
-      else if (cmd === 'reset-style') delete owner.style;
+      if (cmd === 'paste-style' || cmd === 'reset-style') {
+        delete owner.style;
+        for (const key of hpVisibilityKeys) delete owner[key];
+        if (cmd === 'paste-style') Object.assign(owner,structuredClone(this.clipboard));
+      } else if (hpVisibilityKeys.includes(cmd.slice(6))) delete owner[cmd.slice(6)];
       else if (cmd === 'reset-background' && owner.style) {
         delete owner.style.background_color;
         delete owner.style.background_opacity;
@@ -905,7 +938,8 @@ class HomePulseEditor extends HTMLElement {
     .opacity{display:grid;grid-template-columns:auto minmax(36px,1fr) 68px;align-items:center;gap:8px}
     .secondary{grid-template-columns:1.55fr 1fr}
     .secondary+.secondary{padding-top:12px;border-top:1px solid var(--hair)}
-    .check.info-toggle{grid-column:1/-1;align-content:center;cursor:pointer;color:var(--fg)}
+    .info-toggle{grid-column:1/-1;align-items:center}
+    .info-toggle .check{align-content:center;cursor:pointer;color:var(--fg)}
     .two{grid-template-columns:repeat(2,minmax(0,1fr))}
     .three{grid-template-columns:repeat(3,minmax(0,1fr))}
     .four{grid-template-columns:repeat(4,minmax(0,1fr))}

@@ -2,6 +2,18 @@
 const hpTextRange = [9, 160];
 const hpIconRange = [12, 512];
 
+// Keep the original item keys and copy only explicit choices, including false.
+const hpVisibilityKeys = ['show_primary','show_secondary','show_secondary2'];
+function hpVisibility(...owners) {
+  const result = {};
+  for (const owner of owners) {
+    for (const key of hpVisibilityKeys) {
+      if (typeof owner?.[key] === 'boolean') result[key] = owner[key];
+    }
+  }
+  return result;
+}
+
 // Home Assistant state is input only. Never write optimistic values back to hass.states.
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({
@@ -73,10 +85,12 @@ function model(item, states = {}, lang = 'da', now = Date.now()) {
   const mode = sub.toLowerCase();
   const attrs = main?.attributes || {};
   const name = item.secondary_name;
-  const lines = [];
+  const readings = {};
+  let valueSource = 'primary';
+  let playerSuffix = '';
   // Keep the sensors active for rules and actions. Visibility follows the
   // entity supplying the text, even when it occupies the main status line.
-  let showValue = item.show_primary !== false;
+  const showPrimary = item.show_primary !== false;
   const showSecondary = item.show_secondary !== false;
   const showSecondary2 = item.show_secondary2 !== false;
   let on = state === 'on';
@@ -103,7 +117,7 @@ function model(item, states = {}, lang = 'da', now = Date.now()) {
       used = true;
       icon = attrs.icon || 'mdi:power-plug';
       const source = item.secondary_entity ? secondary : main;
-      if (item.secondary_entity) showValue = showSecondary;
+      if (item.secondary_entity) valueSource = 'secondary';
       const n = hpNumber(hpReading(source));
       numeric = n;
       if (n === null) status = hpStatus(source);
@@ -123,7 +137,7 @@ function model(item, states = {}, lang = 'da', now = Date.now()) {
       else if (on) { tone = 'red'; value = da ? 'Privat' : 'Private'; }
       else if (mode === 'off') { tone = 'gold'; value = da ? 'Personfilter fra' : 'Detection off'; }
       else { tone = 'green'; value = da ? 'Aktiv' : 'Active'; }
-      if (showSecondary && name && item.secondary_entity) lines.push(label(name, plain(secondary)));
+      if (showSecondary && name && item.secondary_entity) readings.secondary = label(name, plain(secondary));
       break;
     }
     case 'alarm': {
@@ -136,7 +150,7 @@ function model(item, states = {}, lang = 'da', now = Date.now()) {
       icon = on ? 'mdi:shield-check' : 'mdi:shield-alert-outline';
       value = disabled ? unknown : yn(on);
       tone = disabled ? 'muted' : on ? 'green' : 'red';
-      if (showSecondary && name && item.secondary_entity) lines.push(label(name, plain(secondary)));
+      if (showSecondary && name && item.secondary_entity) readings.secondary = label(name, plain(secondary));
       break;
     }
     case 'game': {
@@ -153,9 +167,11 @@ function model(item, states = {}, lang = 'da', now = Date.now()) {
         value = yn(on);
         tone = on ? 'green' : 'red';
         if (on && showSecondary && item.secondary_entity) {
-          if (name) lines.push(label(name, count ? players : '—'));
-          else if (count && showValue) value += ' (' + players + ')';
-          else if (count) lines.push(String(players));
+          if (name) readings.secondary = label(name, count ? players : '—');
+          else if (count && showPrimary) {
+            playerSuffix = ' (' + players + ')';
+            value += playerSuffix;
+          } else if (count) readings.secondary = String(players);
         }
       }
       break;
@@ -172,10 +188,12 @@ function model(item, states = {}, lang = 'da', now = Date.now()) {
         : sub ? sub.charAt(0).toUpperCase() + sub.slice(1).replaceAll('_', ' ') : unknown;
       const remaining = printing && showSecondary2 ? hpTimeLeft(hpReading(extra), now, da) : '';
       tone = ready ? 'green' : sub ? 'gold' : 'muted';
-      if (item.secondary_entity) showValue = showSecondary;
+      if (item.secondary_entity) valueSource = 'secondary';
       value = label(name, stage);
-      if (remaining && showValue && !name && !item.secondary2_name) value = remaining;
-      else if (remaining) lines.push(label(item.secondary2_name, remaining));
+      if (remaining && showSecondary && !name && !item.secondary2_name) {
+        value = remaining;
+        valueSource = 'secondary2';
+      } else if (remaining) readings.secondary2 = label(item.secondary2_name, remaining);
       break;
     }
     case 'server': {
@@ -220,10 +238,12 @@ function model(item, states = {}, lang = 'da', now = Date.now()) {
     default:
       if (!item.entity) value = '';
   }
-  if (!used && showSecondary && item.secondary_entity) lines.push(label(name, plain(secondary)));
-  if (!used2 && showSecondary2 && item.secondary2_entity) lines.push(label(item.secondary2_name, plain(extra)));
+  if (!used && showSecondary && item.secondary_entity) readings.secondary = label(name, plain(secondary));
+  if (!used2 && showSecondary2 && item.secondary2_entity) readings.secondary2 = label(item.secondary2_name, plain(extra));
   if (item.icon && !(item.kind === 'camera' && item.icon === 'mdi:cctv' && on)) icon = item.icon;
-  return { value, showValue, tone, icon, lines, on, disabled, brightness, status, numeric };
+  const showValue = item['show_' + valueSource] !== false;
+  return { value, valueSource, showValue, playerSuffix, readings, lines:Object.values(readings),
+    tone, icon, on, disabled, brightness, status, numeric };
 }
 
 function hpSuggestedStates(items, states) {
@@ -302,9 +322,13 @@ const hpRuleKeys = ['text','icon','icon_source','label'];
 
 // Each channel can come from a different scope. A matching lower bound includes
 // the boundary, works for decimals, and does not depend on the order of the rows.
-function hpResolveRules(owners, state, number) {
+function hpResolveRules(owners, state, number, valueSource='primary') {
   const resolved = {};
   const valid = value => typeof value==='string' && /^#[0-9a-f]{6}$/i.test(value);
+  // A promoted reading (power or printer) keeps its own colour. Use the
+  // original shared text colour only when the reading has no override.
+  const field=valueSource+'_entity_color';
+  const textKey=valueSource!=='primary' && owners.some(o=>valid(o?.style?.[field])) ? field : 'secondary_color';
   const accepted = (channel,value) => {
     if (channel==='label') return typeof value==='string' && value.trim();
     if (channel==='icon_source') return hpIconType(value);
@@ -313,7 +337,7 @@ function hpResolveRules(owners, state, number) {
   for (const owner of owners) {
     const s = owner?.style;
     if (!s) continue;
-    if (valid(s.secondary_color)) resolved.text=s.secondary_color;
+    if (valid(s[textKey])) resolved.text=s[textKey];
     if (valid(s.icon_color)) resolved.icon=s.icon_color;
     if (state && Array.isArray(s.state_colors)) {
       for (const rule of s.state_colors) {

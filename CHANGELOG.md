@@ -1,5 +1,11 @@
 # HomePulse
 
+## 1.3.5
+
+- Set **Status visibility** for the whole card, a group or a single button. Control the primary status and each secondary reading independently. Existing button choices take priority. Use ↺ to follow the parent setting again.
+- Pick a separate colour for each secondary entity in **Base colours**. The colours follow their readings when another value is hidden, including power, player counts and printer countdowns.
+- In YAML, set `show_primary`, `show_secondary` and `show_secondary2` on the card, group or button. Use `secondary_entity_color` and `secondary2_entity_color` under `style`.
+
 ## 1.3.4
 
 - Hide a button's primary status in **Name and entity**. Keep the name and icon visible while hiding text such as Active on a camera or Off on a 3D printer.
