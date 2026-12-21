@@ -112,3 +112,23 @@ ha-card:not(.edit) [data-kind=volume] .slider:disabled{opacity:.42;cursor:defaul
 .popup-close{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;--mdc-icon-size:24px}
 .popup-close:hover{background:var(--tile-base)}
 .popup iframe{flex:1;min-height:0;width:100%;border:0;display:block}
+/* Keep dimensions and keyboard focus outlines when hiding decorative borders. */
+ha-card.no-border,ha-card.single-volume.no-border{border-color:transparent;box-shadow:none}
+.tile.no-border{border-color:transparent}
+.single-volume .with-border{border-color:var(--line)}
+
+/* Each clock fits its own tile, even in a mixed group or a narrow Masonry column. */
+[data-kind=clock] .control{font-family:Arial,Helvetica,sans-serif;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums}
+[data-kind=clock] .control>*{max-width:100%}
+[data-kind=clock] [data-font=rounded]{font-family:ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif;font-weight:800;letter-spacing:-.03em}
+[data-kind=clock] [data-font=serif]{font-family:Georgia,"Times New Roman",serif;font-weight:normal}
+[data-kind=clock] [data-font=mono]{font-family:ui-monospace,"SFMono-Regular",Consolas,monospace;font-weight:500}
+[data-kind=clock] [data-font=condensed]{font-family:Impact,"Arial Narrow",sans-serif;font-weight:900}
+[data-font=condensed] .clock-face{transform:scaleX(.78)}
+.clock-face{font-size:min(var(--time-size),var(--fit));line-height:1.02;white-space:nowrap;color:var(--time-color,var(--name-color,var(--fg)))}
+.clock-date{font-size:min(var(--date-size),5.5cqi);color:var(--date-color,var(--second-color,var(--dim)))}
+.clock-location{font-size:min(var(--location-size),5cqi);font-style:italic;color:var(--location-color,var(--second-color,var(--dim)))}
+.clock-hidden,.clock-face:has(.clock-digital) .clock-time{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.clock-digital{display:flex;align-items:flex-end;gap:.08em;padding-block:.08em}
+.clock-digital svg{height:.84em;width:auto;stroke:currentColor;stroke-width:2;stroke-linecap:round;fill:none}
+.clock-digital span{font-size:.4em}

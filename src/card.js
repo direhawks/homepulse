@@ -65,7 +65,7 @@ function hpFixedColumns(group) {
   return Number.isSafeInteger(count) && count > 0 ? count : null;
 }
 
-const hpAutoColumns = group => group.layout === 'lights' || group.items.every(item=>item.kind==='volume') ? 1 : 4;
+const hpAutoColumns = group => group.layout === 'lights' || group.items.every(item=>item.kind==='volume' || item.kind==='clock') ? 1 : 4;
 
 const hpSides = ['top','right','bottom','left'];
 function applyAppearance(box, item, s) {
@@ -211,6 +211,7 @@ class HomePulseCard extends HTMLElement {
     this.measure.disconnect();
     clearInterval(this.minute);
     clearTimeout(this.errorTimeout);
+    clearTimeout(this.clockTimer);
     for (const key of this.schedule.keys()) this.cancelTap(key);
     this.press = this.suppress = null;
     for (const entry of this.entries.values()) if (entry.adjustment) this.syncValue(entry);
@@ -221,10 +222,23 @@ class HomePulseCard extends HTMLElement {
       this.fit(el,el.clientWidth);
       this.measure.observe(el);
     });
+    this.syncClocks();
     clearInterval(this.minute);
     if ([...this.entries.values()].some(e=>e.item.kind==='printer')) {
       this.minute = setInterval(()=>this.refresh(null,true),60000);
     }
+  }
+  syncClocks() {
+    clearTimeout(this.clockTimer);
+    if (!this.isConnected || !this.clocks?.length) return;
+    const now=Date.now();
+    let interval=60000;
+    for (const clock of this.clocks) {
+      clock.update(now,this._hass?.config?.time_zone);
+      interval=Math.min(interval,clock.interval);
+    }
+    // One timer for the card. Align it to wall time, even after a suspended tab wakes.
+    this.clockTimer=setTimeout(()=>this.syncClocks(),interval-now%interval);
   }
   fit(group,width) {
     if (!width) return;
@@ -253,7 +267,21 @@ class HomePulseCard extends HTMLElement {
       rows += Math.max(...row.map(gi=>{
         const g=this.cfg.groups[gi];
         const cols=hpFixedColumns(g) ?? hpAutoColumns(g);
-        return (hpShowGroup(this.cfg,g) ? .7 : 0) + Math.ceil(g.items.length / cols)*(g.items.every(item=>item.kind==='volume') ? 1 : g.layout==='lights' ? 1.1 : 1.75);
+        const rowHeight=g.items.every(item=>item.kind==='volume') ? 1 : g.layout==='lights' ? 1.1 : 1.75;
+        let size=hpShowGroup(this.cfg,g) ? .7 : 0;
+        for (let i=0;i<g.items.length;i+=cols) {
+          let tallest=rowHeight;
+          for (const item of g.items.slice(i,i+cols)) {
+            if (item.kind!=='clock') continue;
+            const options={...hpClockDefaults,...item.clock};
+            const count=Array.isArray(options.locations) ? Math.min(3,options.locations.length) : 0;
+            const date=options.show_date===false ? 0 : units(options.date_size,hpClockDefaults.date_size,...hpTextRange);
+            const cities=units(options.location_size,hpClockDefaults.location_size,...hpTextRange)*count;
+            tallest=Math.max(tallest,(units(options.time_size,hpClockDefaults.time_size,12,256)+1.2*(date+cities)+24)/50);
+          }
+          size+=tallest;
+        }
+        return size;
       }));
       if (index < layout.length-1) rows += hpGap(this.cfg,this.cfg.groups[row.at(-1)],9)/50;
     }
@@ -261,9 +289,11 @@ class HomePulseCard extends HTMLElement {
   }
   set hass(value) {
     const prev = this._hass?.states;
+    const zoneChanged = value?.config?.time_zone !== this._hass?.config?.time_zone;
     this._hass = value;
     if (!this.cfg) return;
     this.syncTheme();
+    if (zoneChanged) this.syncClocks();
     this.refresh(prev);
   }
   get hass() { return this._hass; }
@@ -293,11 +323,13 @@ class HomePulseCard extends HTMLElement {
     this.cfg = config;
     this.lang = config.language==='en'?'en':'da';
     this.entries.clear();
+    this.clocks=[];
     const style = document.createElement('style');
     const margins = hpSides.map(side=>hpOuterMargin(config,side));
     this.style.setProperty('--hp-outer-margins',margins.join('px ')+'px');
     style.textContent = HP_CSS;
     const surface = this.surface = document.createElement('ha-card');
+    surface.classList.toggle('no-border',config.show_card_border === false);
     // Apply alpha to the fill alone. Gradient stops still follow live theme changes.
     const {color,opacity} = hpBackground(config);
     if (color || opacity !== 100) {
@@ -335,12 +367,13 @@ class HomePulseCard extends HTMLElement {
       let minimum = 78, largestText = 0;
       g.items.forEach((item,ii)=>{
         const id = gi+':'+ii, light = item.kind==='light', volume = item.kind==='volume';
+        const clock = item.kind==='clock';
         const box = document.createElement('div');
         box.className='box';
-        box.innerHTML = `<div class="tile ${rows || volume?'row':''}">
+        box.innerHTML = `<div class="tile ${(rows && !clock) || volume?'row':''}">
           <button type="button" data-item="${id}" class="control">
-            <span class="icon" aria-hidden="true"></span>
-            <span class="labels"><span class="name"></span><span class="state"></span><span class="extra"></span></span>
+            ${clock?'':`<span class="icon" aria-hidden="true"></span>
+            <span class="labels"><span class="name"></span><span class="state"></span><span class="extra"></span></span>`}
           </button>
           ${light || volume?`<input type="range" class="slider" min="${volume?0:1}" max="100" step="1" data-${volume?'volume':'light'}="${id}" hidden>`:''}
           </div>`;
@@ -349,13 +382,15 @@ class HomePulseCard extends HTMLElement {
         const px = key=>parseFloat(box.style.getPropertyValue('--'+key));
         const text = Math.max(px('name'),px('second'));
         largestText = Math.max(largestText,text);
-        if (!fixed) minimum = Math.max(minimum,margins+Math.max(volume ? 208 : 78,3*text,1.4*px('icon'),4*px('pad')));
+        if (!fixed) minimum = Math.max(minimum,margins+Math.max(volume || clock ? 208 : 78,3*text,1.4*px('icon'),4*px('pad')));
         const tile = box.querySelector('.tile');
         tile.dataset.kind=item.kind || 'button';
         const entry = {item:{...item,...hpVisibility(config,g,item)},
           button:box.querySelector('button'),slider:box.querySelector('input'),tile,
           name:box.querySelector('.name'),icon:box.querySelector('.icon'),state:box.querySelector('.state'),
           extra:box.querySelector('.extra'),group:g.title,owners:[config,g,item]};
+        tile.classList.toggle('no-border',entry.item.show_border === false);
+        if (clock) this.clocks.push(hpClockView(entry,this.lang));
         if (entry.slider) {
           entry.slider.disabled=!!this._editing;
           if (volume) {
@@ -363,6 +398,7 @@ class HomePulseCard extends HTMLElement {
             entry.slider.max=String(entry.maxVolume);
             if (!show && !g.half && !hpShowTitle(config) && config.groups.length===1 && g.items.length===1) {
               surface.classList.add('single-volume');
+              tile.classList.toggle('with-border',entry.item.show_border === true);
               surface.style.borderRadius=px('radius')+'px';
             }
           } else entry.transitionMs=units(appearance.transition_ms,100,0,500);
@@ -412,7 +448,7 @@ class HomePulseCard extends HTMLElement {
     const da = this.lang==='da';
     for(const e of this.entries.values()) {
       const i=e.item;
-      if (clock && i.kind!=='printer') continue;
+      if (i.kind==='clock' || (clock && i.kind!=='printer')) continue;
       if (previous && hpKeys.every(k=>previous[i[k]]===states[i[k]])) continue;
       const m = e.model = model(i,states,this.lang);
       e.readingColors={};
@@ -569,7 +605,7 @@ class HomePulseCard extends HTMLElement {
       return;
     }
     if(this.suppress===b && event.detail){ this.suppress=null;return; }
-    if (e.item.icon_tap_action && event.detail) {
+    if (e.icon && e.item.icon_tap_action && event.detail) {
       // The hit area also covers the tile padding. Restrict explicit icon actions to the glyph.
       const r=e.icon.getBoundingClientRect();
       if(event.clientX>=r.left && event.clientX<=r.right && event.clientY>=r.top && event.clientY<=r.bottom){
@@ -657,5 +693,5 @@ if (!customElements.get('homepulse-card')) customElements.define('homepulse-card
 window.customCards ??= [];
 if (!window.customCards.some(card=>card.type==='homepulse-card')) window.customCards.push({
   type:'homepulse-card',name:'HomePulse',preview:true,
-  description:'Lights, controls and sensor readings with a visual editor.'
+  description:'Lights, controls, clocks and sensor readings with a visual editor.'
 });

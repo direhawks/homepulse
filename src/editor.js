@@ -111,6 +111,12 @@ class HomePulseEditor extends HTMLElement {
     return owner === this.config || (owner === this.group
       ? owner.items.some(i=>i.kind==='volume') : owner.kind==='volume');
   }
+  get clockColors() {
+    const style=this.effectiveStyle;
+    const time_color=style.name_color || (this.lightTheme?'#202e3a':'#e9eef4');
+    const secondary=style.secondary_color || (this.lightTheme?'#586978':'#9ca6b2');
+    return {time_color,date_color:secondary,location_color:secondary};
+  }
   get volumeRail() { return this.lightTheme ? '#dce1f6' : hpVolumeDefaults.volume_rail_color; }
   get language() { return this.config?.language === 'en' ? 'en' : 'da'; }
   get theme() {
@@ -132,6 +138,11 @@ class HomePulseEditor extends HTMLElement {
         const hex = this.shadowRoot.querySelector('[data-background-hex]');
         this.shadowRoot.querySelector('[name="style.background_color"]').value = this.tileBase;
         if (hex !== this.shadowRoot.activeElement) hex.value = this.tileBase;
+      }
+      if (this.panel === 'clock') {
+        for (const [key,color] of Object.entries(this.clockColors)) {
+          if (!hpValidColor(this.item.clock?.[key])) this.shadowRoot.querySelector(`[name="clock.${key}"]`).value=color;
+        }
       }
       if (this.panel === 'volume' && !this.effectiveStyle.volume_rail_color) {
         this.shadowRoot.querySelector('[name="style.volume_rail_color"]').value = this.volumeRail;
@@ -209,6 +220,7 @@ class HomePulseEditor extends HTMLElement {
   }
 
   itemLabel(item, i) {
+    if (item.kind === 'clock') return item.name || item.clock?.time_zone || this.tr('Ur ', 'Clock ') + (i + 1);
     return item.name || this._hass?.states?.[item.entity]?.attributes?.friendly_name ||
       item.entity || this.tr('Knap ', 'Button ') + (i + 1);
   }
@@ -254,7 +266,7 @@ class HomePulseEditor extends HTMLElement {
       ${group.items.map((item,k) => {
         const m = model(item,this._hass?.states);
         const source = hpResolveRules([this.config,group,item],m.status,m.numeric).icon_source || m.icon;
-        const symbol = hpIconType(source) === 'icon' ? source : 'mdi:image-outline';
+        const symbol = item.kind === 'clock' ? 'mdi:clock-outline' : hpIconType(source) === 'icon' ? source : 'mdi:image-outline';
         return `<button type="button" class="leaf" data-go="item" data-g="${n}" data-i="${k}">
           ${icon(symbol)}<span>${esc(this.itemLabel(item,k))}</span>${arrow}</button>`;
       }).join('')}
@@ -287,6 +299,7 @@ class HomePulseEditor extends HTMLElement {
     const icon = name => `<ha-icon icon="${esc(name)}" aria-hidden="true"></ha-icon>`;
     if (!this.styleScope) return this.tree(icon);
     const all = this.styleScope === 'global', group = this.styleScope === 'group';
+    const clock = !all && !group && this.item.kind === 'clock';
     const name = all ? t('Hele kortet','Whole card') : group ? this.groupLabel(this.group,this.g) : this.itemLabel(this.item,this.i);
     const title = all ? t('Kort','Card') : group ? t('Gruppe','Group') : t('Knap','Button');
     const description = all ? t('Standard for alle knapper','Defaults for all buttons') :
@@ -297,7 +310,8 @@ class HomePulseEditor extends HTMLElement {
       group: ['mdi:form-textbox',t('Navn og synlighed','Name and visibility')],
       layout: ['mdi:view-grid-outline',t('Layout og afstand','Layout and spacing')],
       order: ['mdi:sort-variant',t('Flyt, kopiér eller fjern gruppen','Move, copy or remove group')],
-      item: ['mdi:gesture-tap-button',t('Navn og entitet','Name and entity')],
+      item: ['mdi:gesture-tap-button',clock ? t('Navn og type','Name and type') : t('Navn og entitet','Name and entity')],
+      clock: ['mdi:clock-outline',t('Ur og tidszoner','Clock and time zones')],
       icon: ['mdi:image-outline',t('Ikon og billede','Icon and image')],
       extra: ['mdi:link-variant',t('Sekundære entiteter','Secondary entities')],
       actions: ['mdi:gesture-double-tap',t('Tryk og handlinger','Tap actions')],
@@ -312,9 +326,10 @@ class HomePulseEditor extends HTMLElement {
       space: ['mdi:border-outside',t('Form, afstand og marginer','Shape, spacing and margins')],
       copy: ['mdi:content-copy',all ? t('Nulstil fælles stil','Reset global style') : t('Kopiér eller nulstil stil','Copy or reset style')]
     };
-    const basics = all ? ['card','surface'] : group ? ['group','layout','order'] : ['item','icon','extra','move','actions'];
+    const basics = all ? ['card','surface'] : group ? ['group','layout','order'] :
+      clock ? ['item','clock','move','actions'] : ['item','icon','extra','move','actions'];
     const hasLights = all || (group ? this.group.layout === 'lights' || this.group.items.some(i=>i.kind==='light') : this.item.kind==='light');
-    const style = ['visibility','background','sizes','colors','rules',...(hasLights?['slider']:[]),
+    const style = clock ? ['background','space','copy'] : ['visibility','background','sizes','colors','rules',...(hasLights?['slider']:[]),
       ...(this.hasVolume?['volume']:[]),'space','copy'];
     const back = (go,text) => `<button type="button" class="back" data-go="${go}">${icon('mdi:arrow-left')}<span>${esc(text)}</span></button>`;
     const key = this.panel;
@@ -337,7 +352,7 @@ class HomePulseEditor extends HTMLElement {
     const remove = all ? '' : `<button type="button" class="danger quick-remove" data-cmd="remove-${this.styleScope}">
       ${icon('mdi:trash-can-outline')}${group ? t('Fjern gruppe','Remove group') : t('Fjern knap','Remove button')}</button>`;
     return `${back('home',t('Gruppetræ','Group tree'))}
-      <div class="identity">${icon(all?'mdi:card-outline':group?'mdi:layers-outline':'mdi:gesture-tap-button')}
+      <div class="identity">${icon(all?'mdi:card-outline':group?'mdi:layers-outline':clock?'mdi:clock-outline':'mdi:gesture-tap-button')}
         <div><small>${title}</small><strong>${caption}${esc(name)}</strong></div></div>
       ${list(basics)}<div class="groupblock"><div class="kicker">${description}</div>${list(style)}</div>${related}${remove}`;
   }
@@ -398,6 +413,7 @@ class HomePulseEditor extends HTMLElement {
             <input id="alpha" type="range" min="0" max="100" value="${opacity}" data-scale="background_opacity">
             <input type="number" min="0" max="100" name="background_opacity" aria-label="${opacityLabel}" value="${opacity}">
           </div>
+          <label class="check"><input name="show_card_border" type="checkbox" ${config.show_card_border !== false ? 'checked' : ''}>${t('Vis kantlinje','Show border')}</label>
           <small>${t('Gælder selve kortet. Vælg Knapbaggrund og opacitet for at ændre knapper og lysrækker.',
             'Applies to the card itself. Use Button background and opacity to change buttons and light rows.')}</small>
           ${button('clear-background',resetBackground)}`;
@@ -419,12 +435,7 @@ class HomePulseEditor extends HTMLElement {
             'type="number" min="100" max="4096" placeholder="Auto"')}
         </div>
         <div class="line"><small>${t('Tomme felter følger kolonnen og indholdet.', 'Empty fields follow the column and content.')}</small>${button('auto-size', 'Auto')}</div>
-        ${outerMargins()}
-        <h3>${t('Indvendig afstand i px','Inner spacing in px')}</h3>
-        <div class="four">${Object.entries(sides).map(([side,label]) =>
-          field('card_margin.' + side, label, config.card_margin?.[side] ?? 0, 'type="number" min="0" max="64"')).join('')}</div>
-        <div class="line"><small>${t('Afstand fra kortets kant til knapperne.', 'Space between the card edge and the buttons.')}</small>
-          ${button('clear-margins',t('Nulstil','Reset'))}</div>`;
+        ${cardMargins()}`;
     };
 
     const groupPanel = () => {
@@ -457,34 +468,50 @@ class HomePulseEditor extends HTMLElement {
     const visible = hpVisibility(config,all ? null : g,all || group ? null : item);
     const resetLabel = all ? t('Brug standard','Use default') : group
       ? t('Følg alle knapper','Use global setting') : t('Følg gruppen','Use group setting');
-    const reset = (key,label,settings=target.style,command=key) => `<button type="button" class="restore" data-cmd="reset-${command}"
-      aria-label="${resetLabel} · ${label}" title="${resetLabel}" ${settings?.[key] == null ? 'disabled' : ''}>↺</button>`;
-    const outerMargins = () => `<h3>${t('Kortets ydre marginer i px','Outer card margins in px')}</h3>
+    const reset = (key,label,settings=target.style,command=key,help=resetLabel) => `<button type="button" class="restore" data-cmd="reset-${command}"
+      aria-label="${help} · ${label}" title="${help}" ${settings?.[key] == null ? 'disabled' : ''}>↺</button>`;
+    const marginRows = scope => Object.entries(sides).map(([side,label])=>{
+      const outer = scope === 'appearance';
+      const key = outer ? 'margin_'+side : side, path = scope+'.'+key;
+      const value = outer ? hpOuterMargin(config,side) : units(config.card_margin?.[side],0,0,64);
+      const bounds = `min="0" max="64" value="${value}"`;
+      const name = (outer ? t('Kort','Card') : t('Indvendig','Inner'))+' · '+label;
+      return `<div class="scale"><span>${label}</span>
+        <input type="range" ${bounds} data-scale="${path}" aria-label="${name}">
+        <input type="number" ${bounds} name="${path}" aria-label="${name} (px)">
+        ${reset(key,name,config[scope] || {},path)}</div>`;
+    }).join('');
+    const cardMargins = () => `<h3>${t('Kortets ydre marginer i px','Outer card margins in px')}</h3>
       <small>${t('Ekstra luft omkring kortet. Bund giver mere plads til det næste kort.',
         'Extra space around the card. Bottom adds space before the next card.')}</small>
-      ${Object.entries(sides).map(([side,label])=>{
-        const key='margin_'+side, path='appearance.'+key;
-        const bounds=`min="0" max="64" value="${hpOuterMargin(config,side)}"`;
-        const name = t('Kort','Card')+' · '+label;
-        return `<div class="scale"><span>${label}</span>
-          <input type="range" ${bounds} data-scale="${path}" aria-label="${name}">
-          <input type="number" ${bounds} name="${path}" aria-label="${name} (px)">
-          ${reset(key,name,config.appearance || {},path)}</div>`;
-      }).join('')}`;
+      ${marginRows('appearance')}
+      <h3>${t('Kortets indvendige marginer i px','Inner card margins in px')}</h3>
+      <div class="line"><small>${t('Afstand fra kortets kant til knapperne.', 'Space between the card edge and the buttons.')}</small>
+        ${button('clear-margins',t('Nulstil','Reset'))}</div>
+      ${marginRows('card_margin')}`;
     const showInfo = (key, label) => `<div class="property info-toggle">
       <label class="check"><input type="checkbox" name="${key}" ${visible[key] !== false ? 'checked' : ''}>${label}</label>
       ${reset(key,label,target)}</div>`;
     const itemPanel = () => {
       const kinds = {
-        button:t('Knap','Button'), light:t('Lampe','Light'), volume:t('Lydstyrke','Volume'), power:t('Elforbrug','Power'),
+        button:t('Knap','Button'), light:t('Lampe','Light'), volume:t('Lydstyrke','Volume'), clock:t('Ur','Clock'), power:t('Elforbrug','Power'),
         camera:t('Kamera','Camera'), ping:'Ping', alarm:'Alarm', game:t('Spilserver','Game server'),
         printer:t('3D-printer','3D printer'), server:t('Serverbatteri','Server battery'),
         log:t('Logfejl','Log errors'), backup:'Backup', lock:t('Lås','Lock')
       };
-      return `<div class="two">
-          ${field('name', t('Knapnavn','Button name'), item.name, 'placeholder="Auto"')}
+      const clock = item.kind === 'clock';
+      const identity = `<div class="two">
+          ${field('name', t('Knapnavn','Button name'), item.name, clock ? `placeholder="${t('Valgfrit','Optional')}"` : 'placeholder="Auto"')}
           ${select('kind', t('Type','Type'), kinds, item.kind || 'button')}
-        </div>
+        </div>`;
+      if (clock) return `${identity}
+        ${showInfo('show_name',t('Vis knapnavn','Show button name'))}
+        <small>${t('Uret kræver ingen entitet. Vælg tidszoner, skrifttype og farver herunder.',
+          'No entity is needed. Choose time zones, font and colours below.')}</small>
+        <button type="button" class="subtop" data-go="slice" data-part="clock">
+          <ha-icon icon="mdi:clock-outline"></ha-icon><span>${t('Ur og tidszoner','Clock and time zones')}</span>
+          <ha-icon icon="mdi:chevron-right"></ha-icon></button>`;
+      return `${identity}
         ${entity('entity', t('Primær entitet','Primary entity'), item.entity, item.kind==='volume'?'media_player.…':'light.…')}
         ${item.kind==='volume' ? `<small>${t('Vælg en media_player, der understøtter justering af lydstyrken.',
           'Choose a media_player that supports setting the volume.')}</small>` : ''}
@@ -536,6 +563,64 @@ class HomePulseEditor extends HTMLElement {
               'Name the first entity to show it on its own line. It always contributes to the status.')
           : t('Skjulte værdier bruges stadig til ikoner, farver og handlinger.',
               'Hidden readings still drive icons, colours and actions.')}</small>`;
+    };
+
+    const clockPanel = () => {
+      const saved = item.clock || {}, clock = {...hpClockDefaults,...saved};
+      const locations = Array.isArray(clock.locations) ? clock.locations.slice(0,3) : [];
+      const zone = (path,label,value,example) => field(path,label,value,
+        `list="clock-zones" autocomplete="off" spellcheck="false" placeholder="${esc(example)}"`);
+      const check = (key,label) => `<label class="check">
+        <input type="checkbox" name="clock.${key}" ${clock[key] !== false ? 'checked' : ''}>${label}</label>`;
+      const restore = (key,label) => reset(key,label,saved,'clock.'+key,t('Brug standard','Use default'));
+      const size = (key,label,min=9,max=160) => {
+        const bounds = `min="${min}" max="${max}" value="${units(clock[key],hpClockDefaults[key],min,max)}"`;
+        return `<div class="scale"><span>${label}</span>
+          <input type="range" ${bounds} data-scale="clock.${key}" aria-label="${label}">
+          <input type="number" ${bounds} name="clock.${key}" aria-label="${label} (px)">
+          ${restore(key,label+' (px)')}</div>`;
+      };
+      const colors = this.clockColors;
+      const color = (key,label) => `<div class="property">
+        ${field('clock.'+key,label,hpValidColor(clock[key]) ? clock[key] : colors[key],'type="color"')}
+        ${restore(key,label+' · '+t('Farve','Colour'))}</div>`;
+      const time = t('Klokkeslæt','Time'), date = t('Dato','Date'), places = t('Lokationer','Locations');
+      return `${zone('clock.time_zone',t('Primær tidszone','Primary time zone'),clock.time_zone,
+          this._hass?.config?.time_zone || 'Auto')}
+        <datalist id="clock-zones">${hpClockZones().map(id=>
+          `<option value="${esc(id)}">${esc(id.split('/').pop().replaceAll('_',' '))}</option>`).join('')}</datalist>
+        <small>${t('Søg efter en by, eller lad feltet stå tomt for at følge Home Assistant.',
+          'Search for a city or leave blank to follow Home Assistant.')}</small>
+        <div class="two">
+          ${select('clock.format',t('Tidsformat','Time format'),{'24h':'24 h','12h':'12 h'},clock.format)}
+          ${select('clock.locale',t('Datosprog','Date language'),{auto:t('Følg kortet','Use card language'),da:'Dansk',en:'English'},clock.locale)}
+          ${check('show_seconds',t('Vis sekunder','Show seconds'))}
+          ${check('show_date',t('Vis dato','Show date'))}
+        </div>
+        <h3>${t('Ekstra lokationer','Extra locations')} · ${locations.length}/3</h3>
+        ${locations.map((location,i)=>`<div class="two clock-location">
+          ${zone(`clock.locations.${i}.time_zone`,t('Tidszone ','Time zone ')+(i+1),location?.time_zone,'Australia/Sydney')}
+          <div class="gap-field">
+            ${field(`clock.locations.${i}.name`,t('Navn (valgfrit)','Name (optional)'),location?.name,
+              `placeholder="Auto" aria-label="${t('Navn på lokation ','Location name ')+(i+1)}"`)}
+            <button type="button" class="danger" data-cmd="clock-remove" data-index="${i}"
+              aria-label="${t('Fjern lokation ','Remove location ')+(i+1)}"><ha-icon icon="mdi:trash-can-outline"></ha-icon></button>
+          </div></div>`).join('')}
+        ${button('clock-add',t('+ Tilføj lokation','+ Add location'),locations.length >= 3,'add')}
+        <h3>${t('Skrifttype og størrelse i px','Font and size in px')}</h3>
+        ${select('clock.font',t('Skrifttype','Font'),{
+          sans:'Sans serif',rounded:t('Afrundet','Rounded'),serif:'Serif',mono:'Monospace',
+          condensed:t('Smal','Condensed'),digital:'Digital'
+        },clock.font)}
+        ${size('time_size',time,12,256)}
+        ${size('date_size',date)}
+        ${size('location_size',places)}
+        <h3>${t('Farver','Colours')}</h3>
+        <div class="three">
+          ${color('time_color',time)}
+          ${color('date_color',date)}
+          ${color('location_color',places)}
+        </div>`;
     };
 
     const movePanel = () => `${config.groups.length > 1 ? `<label>${t('Flyt til gruppe','Move to group')}<select id="move">${groupOptions()}</select></label>` : ''}
@@ -594,8 +679,9 @@ class HomePulseEditor extends HTMLElement {
       if (key === 'background') return `<div class="tile-background">
           ${backgroundPicker('style.background_color',style.background_color,reset('background_color',t('Farve','Colour')))}
           ${number('background_opacity',t('Opacitet (%)','Opacity (%)'),hpBackground(style).opacity,0,100,true,'%')}
-          <small>${t('Under 100 % skinner kortets baggrund igennem.',
-            'Below 100%, the card background shows through.')}</small>
+          ${showInfo('show_border',t('Vis kantlinje','Show border'))}
+          <small>${t('Under 100 % skinner kortets baggrund igennem. Kortets egen kant styres under Kortets baggrund.',
+            'Below 100%, the card background shows through. Set the outer border under Card background.')}</small>
           ${button('reset-background',all ? resetBackground : resetLabel)}
         </div>`;
       if (key === 'slider') return `${number('slider_height',t('Tykkelse i px','Thickness in px'),11,2,24,true)}
@@ -626,20 +712,21 @@ class HomePulseEditor extends HTMLElement {
         </div>
         <small>${t('Under Tilstande og grænseværdier kan du ændre skyderens farve efter lydstyrken.',
           'Use States and thresholds to change the slider colour with the volume.')}</small>`;
-      return `${all ? outerMargins() : ''}
+      return `${all ? cardMargins() : ''}
         <h3>${t('Knappernes afstand og form i px','Button spacing and shape in px')}</h3>
         <div class="two">
           ${number('min_height',t('Min. højde','Min height'),volume ? 48 : light ? 52 : 80,32,320)}
           ${number('radius',t('Hjørneradius','Corner radius'),11)}
           ${number('padding',volume ? t('Luft i siderne','Side padding') : t('Indvendig afstand','Inner padding'),volume ? 20 : 8)}
           ${number('gap',t('Mellemrum','Gap'),volume ? 2 : 4)}
-          ${number('icon_gap',t('Luft efter ikon','Gap after icon'),volume ? 5 : 3)}
+          ${!all && !group && item.kind==='clock' ? '' : number('icon_gap',t('Luft efter ikon','Gap after icon'),volume ? 5 : 3)}
         </div>
         <h3>${t('Knappernes ydre marginer i px','Outer button margins in px')}</h3>
         ${Object.entries(sides).map(([side,label]) => number('margin_' + side,label,0,0,64,true)).join('')}`;
     };
 
     const actionPanel = () => {
+      if (item.kind === 'clock' && this.gesture === 'icon_tap_action') this.gesture = 'tap_action';
       const key = this.gesture, action = item[key] || {};
       const automatic = getAction({...item,[key]:undefined}, key==='icon_tap_action'?'tap_action':key);
       const choices = {
@@ -661,7 +748,8 @@ class HomePulseEditor extends HTMLElement {
       };
       const confirm = typeof action.confirmation === 'string' ? action.confirmation : action.confirmation?.text;
       return `${nav('gesture', key, {
-          tap_action:t('Tryk','Tap'), hold_action:t('Hold inde','Hold'), double_tap_action:t('Dobbelttryk','Double tap'),icon_tap_action:t('Ikontryk','Icon tap')
+          tap_action:t('Tryk','Tap'), hold_action:t('Hold inde','Hold'), double_tap_action:t('Dobbelttryk','Double tap'),
+          ...(item.kind==='clock' ? {} : {icon_tap_action:t('Ikontryk','Icon tap')})
         })}
         ${select(key + '.action', t('Handling','Action'),
           {'':t('Standard','Default') + ' · ' + (choices[automatic?.action] || choices.none), ...choices}, action.action || '')}
@@ -688,7 +776,7 @@ class HomePulseEditor extends HTMLElement {
 
     const body = this.menu({
       card: layoutPanel, surface: surfacePanel, group: groupPanel, layout: groupLayout,
-      order: () => manage('group', this.g, config.groups.length), item: itemPanel,
+      order: () => manage('group', this.g, config.groups.length), item: itemPanel, clock: clockPanel,
       icon: iconPanel, extra: extraPanel, move: movePanel, actions: actionPanel, style: stylePanel
     });
     root.innerHTML = `<style>${HomePulseEditor.css}</style>
@@ -744,10 +832,10 @@ class HomePulseEditor extends HTMLElement {
       return this.commit();
     }
     if (field.hasAttribute('data-entity') && !final) this.suggest(field.value);
-    const [scope, key] = path.split('.');
+    const [scope, key, index, part] = path.split('.');
     const isAction = ['tap_action','hold_action','double_tap_action','icon_tap_action'].includes(scope);
     const isCard = ['title','show_title','show_group_titles','group_gap','theme','language','height','width',
-      'background_color','background_opacity'].includes(scope);
+      'background_color','background_opacity','show_card_border'].includes(scope);
     if (path === 'background_color' || path === 'style.background_color') {
       field.classList.remove('gradient');
       const hex = root.querySelector('[data-background-hex]');
@@ -815,6 +903,32 @@ class HomePulseEditor extends HTMLElement {
       }
     }
 
+    if (scope === 'clock') {
+      const location = key === 'locations';
+      const prop = location ? part : key;
+      if (prop === 'time_zone') {
+        value = value.trim();
+        const invalid = !!value && !hpValidZone(value);
+        const warning = invalid ? this.tr('Vælg en gyldig tidszone, fx Europe/Copenhagen. Den seneste gyldige værdi er bevaret.',
+          'Choose a valid time zone, e.g. Europe/London. The last valid value was kept.') : '';
+        field.setCustomValidity(warning);
+        this.message(final ? warning : '',final && invalid);
+        if (invalid) return;
+        if (final) field.value = value;
+      }
+      const clock = this.item.clock ??= {};
+      const owner = location ? (clock.locations[index] ??= {}) : clock;
+      if (value === undefined || value === '') {
+        delete owner[prop];
+        if (!Object.keys(clock).length) delete this.item.clock;
+        if (value === undefined) return this.commit(true);
+      } else owner[prop] = value;
+      if (key === 'time_zone') root.querySelector('.back span').textContent = this.itemLabel(this.item,this.i);
+      const reset = root.querySelector(`[data-cmd="reset-${path}"]`);
+      if (reset) reset.disabled = false;
+      return this.commit();
+    }
+
     if (isAction && key === 'action') {
       if (value) this.item[scope] = {action: value};
       else delete this.item[scope];
@@ -840,9 +954,10 @@ class HomePulseEditor extends HTMLElement {
           if (!effective[key]) root.querySelector(`[name="style.${key}"]`).value=value;
         }
       }
-      if (scope !== 'card_margin') root.querySelector(`[data-cmd="reset-${scope==='style' ? key : path}"]`).disabled = false;
+      root.querySelector(`[data-cmd="reset-${scope==='style' ? key : path}"]`).disabled = false;
       return this.commit();
     }
+    if (path === 'kind' && value === 'clock' && !this.item.entity) delete this.item.entity;
     const target = isCard ? this.config : scope === 'group' ? this.group
       : isAction ? this.item[scope] : this.item;
     const prop = key || scope;
@@ -875,6 +990,23 @@ class HomePulseEditor extends HTMLElement {
       this.gesture = gesture;
       return this.render();
     }
+    if (cmd === 'clock-add' || cmd === 'clock-remove' || cmd?.startsWith('reset-clock.')) {
+      const clock = this.item.clock ??= {};
+      if (cmd === 'clock-add') {
+        if (!Array.isArray(clock.locations)) clock.locations = [];
+        if (clock.locations.length >= 3) return;
+        const index = clock.locations.push({}) - 1;
+        this.commit(true);
+        this.shadowRoot.querySelector(`[name="clock.locations.${index}.time_zone"]`)?.focus();
+        return;
+      }
+      if (cmd === 'clock-remove') {
+        clock.locations.splice(Number(data.index),1);
+        if (!clock.locations.length) delete clock.locations;
+      } else delete clock[cmd.split('.')[1]];
+      if (!Object.keys(clock).length) delete this.item.clock;
+      return this.commit(true);
+    }
     if (cmd === 'auto-size') {
       this.config.width = this.config.height = 'auto';
       return this.commit(true);
@@ -882,16 +1014,17 @@ class HomePulseEditor extends HTMLElement {
     if (cmd === 'clear-background') {
       delete this.config.background_color;
       delete this.config.background_opacity;
+      delete this.config.show_card_border;
       return this.commit(true);
     }
     if (cmd === 'clear-margins') {
       delete this.config.card_margin;
       return this.commit(true);
     }
-    if (cmd?.startsWith('reset-appearance.')) {
-      const appearance = this.config.appearance;
-      delete appearance[cmd.split('.')[1]];
-      if (!Object.keys(appearance).length) delete this.config.appearance;
+    if (cmd?.startsWith('reset-appearance.') || cmd?.startsWith('reset-card_margin.')) {
+      const [scope,key] = cmd.slice(6).split('.');
+      delete this.config[scope][key];
+      if (!Object.keys(this.config[scope]).length) delete this.config[scope];
       return this.commit(true);
     }
     if (cmd === 'clear-group.columns') {
@@ -913,7 +1046,11 @@ class HomePulseEditor extends HTMLElement {
       return;
     }
     if (cmd === 'copy-style') {
-      this.clipboard = {style:structuredClone(this.styleTarget.style || {}),...hpVisibility(this.styleTarget)};
+      const source=this.styleTarget;
+      this.clipboard = {style:structuredClone(source.style || {}),...hpVisibility(source)};
+      this.clockStyle = source.kind==='clock'
+        ? Object.fromEntries(hpClockStyleKeys.filter(key=>source.clock?.[key]!=null).map(key=>[key,source.clock[key]]))
+        : null;
       this.shadowRoot.querySelector('[data-cmd="paste-style"]').disabled = false;
       return this.message(this.tr('Stilen er kopieret.', 'Style copied.'));
     }
@@ -927,10 +1064,18 @@ class HomePulseEditor extends HTMLElement {
         delete owner.style;
         for (const key of hpVisibilityKeys) delete owner[key];
         if (cmd === 'paste-style') Object.assign(owner,structuredClone(this.clipboard));
+        // A pasted face never replaces the clock's locations, date or time format.
+        if (owner.kind==='clock' && (cmd==='reset-style' || this.clockStyle)) {
+          const clock = owner.clock ??= {};
+          for (const key of hpClockStyleKeys) delete clock[key];
+          if (cmd==='paste-style') Object.assign(clock,this.clockStyle);
+          if (!Object.keys(clock).length) delete owner.clock;
+        }
       } else if (hpVisibilityKeys.includes(cmd.slice(6))) delete owner[cmd.slice(6)];
-      else if (cmd === 'reset-background' && owner.style) {
-        delete owner.style.background_color;
-        delete owner.style.background_opacity;
+      else if (cmd === 'reset-background') {
+        delete owner.show_border;
+        delete owner.style?.background_color;
+        delete owner.style?.background_opacity;
       } else if (owner.style) delete owner.style[cmd.slice(6)];
       if (owner.style && !Object.keys(owner.style).length) delete owner.style;
       return this.commit(true);
@@ -1036,13 +1181,13 @@ class HomePulseEditor extends HTMLElement {
     button:disabled{opacity:.52;cursor:default}
     button:not(:disabled):hover,button[aria-pressed=true],.tabs button[aria-pressed=true]{color:var(--link);background:var(--chosen)}
     button[aria-pressed=true]{border-color:var(--link)}
-    .danger,.error,textarea:invalid{color:var(--danger)}
+    .danger,.error,textarea:invalid,input[list=clock-zones]:invalid{color:var(--danger)}
     .quick-remove{display:flex;align-items:center;justify-content:center;gap:7px;min-height:42px;
       background:#b3303d;color:#fff;border-color:transparent}
     button.quick-remove:not(:disabled):hover{background:#9e2431;color:#fff}
     button.danger:not(.quick-remove):not(:disabled):hover{color:var(--danger);background:color-mix(in srgb,var(--danger) 14%,var(--field))}
     :focus-visible{outline:2px solid var(--link);outline-offset:1px}
-    .two,.three,.four,.secondary,.tabs,.tools,.manage,.icon-line,.scale,.line,.check,.property{display:grid;gap:8px;align-items:end}
+    .two,.three,.secondary,.tabs,.tools,.manage,.icon-line,.scale,.line,.check,.property{display:grid;gap:8px;align-items:end}
     .gap-field{display:grid;grid-template-columns:1fr auto;align-items:end;gap:8px}
     .tile-background{display:grid;gap:11px}
     .background-picker{display:grid;grid-template-columns:1fr 1fr;gap:5px;align-items:end}
@@ -1061,7 +1206,6 @@ class HomePulseEditor extends HTMLElement {
     .info-toggle .check{align-content:center;cursor:pointer;color:var(--fg)}
     .two{grid-template-columns:repeat(2,minmax(0,1fr))}
     .three{grid-template-columns:repeat(3,minmax(0,1fr))}
-    .four{grid-template-columns:repeat(4,minmax(0,1fr))}
     .tools,.tabs{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-items:stretch;gap:4px}
     .tabs{padding:3px;border-radius:11px;background:var(--field);margin:2px 0}
     .tabs button,.tools button,.manage button{font-size:12px;padding:5px 3px}
@@ -1109,6 +1253,7 @@ class HomePulseEditor extends HTMLElement {
     .area[data-fields=layout] small:last-child{margin-top:-4px}
     .area small{line-height:1.5}
     .area .gap-field button{min-height:38px;color:var(--link)}
+    .area .clock-location .danger{color:var(--danger)}
     .area .manage button{min-height:38px}
     .titlebar,.folder,.identity{display:flex;align-items:center;gap:8px}
     .titlebar,.folder{justify-content:space-between}
@@ -1139,7 +1284,7 @@ class HomePulseEditor extends HTMLElement {
     .identity strong{font-size:17px;letter-spacing:-.45px;font-weight:640}
     .identity strong b{margin-inline:2px;color:var(--sub);font-weight:400}
     @container editor (max-width:395px){
-      .area[data-fields=layout] .two{grid-template-columns:1fr}
+      .area[data-fields=layout] .two,.clock-location{grid-template-columns:minmax(0,1fr)}
       .folder button:last-child span{display:none}
       .folder button:first-child{gap:6px}
 
@@ -1149,7 +1294,7 @@ class HomePulseEditor extends HTMLElement {
       .icon-line button{font-size:12px;padding:4px}
     }
     @container editor (max-width:292px){
-      .tabs,.manage,.four{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}
+      .tabs,.manage{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}
       .tabs button:last-child:nth-child(odd){grid-column:1/-1}
       .three{grid-template-columns:1fr}
       .scale{grid-template-columns:1fr 72px 32px}

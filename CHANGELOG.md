@@ -1,5 +1,11 @@
 # HomePulse
 
+## 1.6.0
+
+- Add a **Clock** without a sensor. Pick a primary time zone and up to three extra locations, six clock faces, 12 or 24 hours, optional seconds, and a Danish or English date. Set colours and sizes separately for each line type.
+- Adjust each inner card margin from 0 to 64 px with a slider, number input and reset. Existing inner spacing and outer margins are preserved.
+- Turn off **Show border** for all buttons, a group or a single item, including lights, speakers and clocks. The card outline and shadow have a separate switch under **Card background**. Keyboard focus stays visible.
+
 ## 1.5.1
 
 - Set the top, right, bottom and left margins around the card with sliders, number fields and individual resets. Each side defaults to 0 px and supports up to 64 px. Masonry accounts for the extra space.
