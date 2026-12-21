@@ -252,6 +252,37 @@ function harness() {
   return { host, window, hass, calls, paths, prompts, run };
 }
 
+test('Popup actions work without an entity, honour confirmation and never navigate or call a service',async()=>{
+  const {host,run,calls,paths,prompts}=harness();
+  const opened=[];
+  host.openPopup=options=>opened.push(structuredClone(options));
+  const button={kind:'button',name:'Greenhouse',show_name:false};
+  const action={action:'popup',url:' /garden?mode=light#day '};
+  await run({...action,confirmation:'Open controls?'},button);
+  assert.deepEqual(prompts,['Open controls?']);
+  await run(action,button);
+  await run({...action,title:'Humidity',width:100,height:20},button);
+  assert.deepEqual(opened,[
+    {path:'/garden?mode=light#day',title:'Greenhouse',width:80,height:90},
+    {path:'/garden?mode=light#day',title:'Humidity',width:100,height:20}
+  ]);
+  assert.deepEqual(calls,[]);
+  assert.deepEqual(paths,[]);
+});
+
+test('Popup paths and dimensions are validated before the frame is built from YAML',async()=>{
+  const {host,run}=harness();
+  let opened=0;
+  host.openPopup=()=>opened++;
+  for (const url of [undefined,{},'','https://example.org','//example.org','/\\example.org','/\t/example.org','javascript:void(0)','data:text/html,test']) {
+    await assert.rejects(run({action:'popup',url}),/local path/);
+  }
+  for (const invalid of [{width:19},{width:100.1},{height:101},{height:'20px'}]) {
+    await assert.rejects(run({action:'popup',url:'/garden',...invalid}),/Invalid action/);
+  }
+  assert.equal(opened,0);
+});
+
 test('More-info targets the configured sensor or script and does not execute it', async () => {
   const { host, calls, run } = harness();
   const opened = [];

@@ -1,5 +1,10 @@
 # HomePulse
 
+## 1.5.0
+
+- Choose **Open in popup** for a tap, hold, double tap or icon tap. Open a local Home Assistant page above the current dashboard on the device you use. Set the title, width and height in the editor. No extra card or integration is required.
+- Hide button names for the whole card, a group or a single button. Names remain available in the editor and to screen readers.
+
 ## 1.4.0
 
 - Add a **Volume** button for media players. Drag to adjust the volume live, including down to zero. The slider follows external changes and restores the last confirmed level if a command fails.
