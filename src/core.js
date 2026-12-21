@@ -74,6 +74,11 @@ function model(item, states = {}, lang = 'da', now = Date.now()) {
   const attrs = main?.attributes || {};
   const name = item.secondary_name;
   const lines = [];
+  // Keep the sensors active for rules and actions. Visibility follows the
+  // entity supplying the text, even when it occupies the main status line.
+  let showValue = item.show_primary !== false;
+  const showSecondary = item.show_secondary !== false;
+  const showSecondary2 = item.show_secondary2 !== false;
   let on = state === 'on';
   let disabled = Boolean(item.entity) && !raw;
   let icon = attrs.icon || 'mdi:gesture-tap-button';
@@ -98,6 +103,7 @@ function model(item, states = {}, lang = 'da', now = Date.now()) {
       used = true;
       icon = attrs.icon || 'mdi:power-plug';
       const source = item.secondary_entity ? secondary : main;
+      if (item.secondary_entity) showValue = showSecondary;
       const n = hpNumber(hpReading(source));
       numeric = n;
       if (n === null) status = hpStatus(source);
@@ -117,7 +123,7 @@ function model(item, states = {}, lang = 'da', now = Date.now()) {
       else if (on) { tone = 'red'; value = da ? 'Privat' : 'Private'; }
       else if (mode === 'off') { tone = 'gold'; value = da ? 'Personfilter fra' : 'Detection off'; }
       else { tone = 'green'; value = da ? 'Aktiv' : 'Active'; }
-      if (name && item.secondary_entity) lines.push(label(name, plain(secondary)));
+      if (showSecondary && name && item.secondary_entity) lines.push(label(name, plain(secondary)));
       break;
     }
     case 'alarm': {
@@ -130,7 +136,7 @@ function model(item, states = {}, lang = 'da', now = Date.now()) {
       icon = on ? 'mdi:shield-check' : 'mdi:shield-alert-outline';
       value = disabled ? unknown : yn(on);
       tone = disabled ? 'muted' : on ? 'green' : 'red';
-      if (name && item.secondary_entity) lines.push(label(name, plain(secondary)));
+      if (showSecondary && name && item.secondary_entity) lines.push(label(name, plain(secondary)));
       break;
     }
     case 'game': {
@@ -146,8 +152,11 @@ function model(item, states = {}, lang = 'da', now = Date.now()) {
       else {
         value = yn(on);
         tone = on ? 'green' : 'red';
-        if (on && count && !name) value += ' (' + players + ')';
-        if (on && name && item.secondary_entity) lines.push(label(name, count ? players : '—'));
+        if (on && showSecondary && item.secondary_entity) {
+          if (name) lines.push(label(name, count ? players : '—'));
+          else if (count && showValue) value += ' (' + players + ')';
+          else if (count) lines.push(String(players));
+        }
       }
       break;
     }
@@ -161,10 +170,11 @@ function model(item, states = {}, lang = 'da', now = Date.now()) {
       const stage = ready ? (da ? 'Klar' : 'Ready') : printing ? (da ? 'Printer' : 'Printing')
         : mode === 'paused' ? (da ? 'På pause' : 'Paused')
         : sub ? sub.charAt(0).toUpperCase() + sub.slice(1).replaceAll('_', ' ') : unknown;
-      const remaining = printing ? hpTimeLeft(hpReading(extra), now, da) : '';
+      const remaining = printing && showSecondary2 ? hpTimeLeft(hpReading(extra), now, da) : '';
       tone = ready ? 'green' : sub ? 'gold' : 'muted';
+      if (item.secondary_entity) showValue = showSecondary;
       value = label(name, stage);
-      if (remaining && !name && !item.secondary2_name) value = remaining;
+      if (remaining && showValue && !name && !item.secondary2_name) value = remaining;
       else if (remaining) lines.push(label(item.secondary2_name, remaining));
       break;
     }
@@ -210,10 +220,10 @@ function model(item, states = {}, lang = 'da', now = Date.now()) {
     default:
       if (!item.entity) value = '';
   }
-  if (!used && item.secondary_entity) lines.push(label(name, plain(secondary)));
-  if (!used2 && item.secondary2_entity) lines.push(label(item.secondary2_name, plain(extra)));
+  if (!used && showSecondary && item.secondary_entity) lines.push(label(name, plain(secondary)));
+  if (!used2 && showSecondary2 && item.secondary2_entity) lines.push(label(item.secondary2_name, plain(extra)));
   if (item.icon && !(item.kind === 'camera' && item.icon === 'mdi:cctv' && on)) icon = item.icon;
-  return { value, tone, icon, lines, on, disabled, brightness, status, numeric };
+  return { value, showValue, tone, icon, lines, on, disabled, brightness, status, numeric };
 }
 
 function hpSuggestedStates(items, states) {

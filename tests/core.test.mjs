@@ -29,6 +29,64 @@ test('Two extra readings keep independent names, zeroes, units and locale', () =
   assert.equal(model(button, data, 'en').lines[0], 'Temp · 0.0 °C');
 });
 
+test('Each entity can be hidden without changing status, readings or the other labels', () => {
+  const data = states('1', '0', 'off');
+  for (const show_primary of [true,false]) {
+    for (const show_secondary of [true,false]) {
+      for (const show_secondary2 of [true,false]) {
+        const m = model({...item,secondary_name:'A',secondary2_name:'B',show_primary,show_secondary,show_secondary2},data,'en');
+        assert.equal(m.showValue,show_primary);
+        assert.deepEqual([...m.lines],[show_secondary && 'A · 0',show_secondary2 && 'B · Off'].filter(Boolean));
+        assert.equal(m.numeric,1);
+        assert.equal(m.status,'1');
+      }
+    }
+  }
+});
+
+test('Hiding a secondary reading preserves the underlying meter, alarm and camera logic', () => {
+  const hidden = {...item,secondary_name:'Sensor',show_secondary:false,show_secondary2:false};
+  const power = model({...hidden,kind:'power'},states('on','15.7'));
+  assert.equal(power.showValue,false);
+  assert.equal(power.numeric,15.7);
+  assert.equal(model({...hidden,kind:'power',secondary_entity:''},states('42')).showValue,true);
+  for (const [kind,second,status] of [['alarm','on','on'],['camera','off','detection_off']]) {
+    const m = model({...hidden,kind},states('off',second));
+    assert.equal(m.status,status);
+    assert.equal(m.showValue,true);
+    assert.equal(m.lines.length,0);
+  }
+});
+
+test('Player count and server status can each stand alone, including zero players', () => {
+  const game = {...item,kind:'game',show_secondary2:false};
+  const data = states('ON','0');
+  const count = model({...game,show_primary:false},data);
+  assert.equal(count.showValue,false);
+  assert.deepEqual([...count.lines],['0']);
+  const status = model({...game,show_secondary:false},data);
+  assert.equal(status.value,'Til');
+  assert.equal(status.lines.length,0);
+  assert.equal(model({...game,show_primary:false},states('OFF','2')).lines.length,0);
+});
+
+test('Hiding an unnamed printer countdown restores the stage and never shows stale data while off', () => {
+  const printer = {...item,kind:'printer',show_primary:false};
+  const now = Date.parse('2026-03-01T10:00:00Z');
+  const end = '2026-03-01T10:30:00Z';
+  const data = states('on','printing',end);
+  const stage = model({...printer,show_secondary2:false},data,'en',now);
+  assert.equal(stage.showValue,true);
+  assert.equal(stage.value,'Printing');
+  const time = model({...printer,show_secondary:false},data,'en',now);
+  assert.equal(time.showValue,false);
+  assert.deepEqual([...time.lines],['30 min']);
+  const off = model(printer,states('off','printing',end),'en',now);
+  assert.equal(off.showValue,false);
+  assert.equal(off.status,'off');
+  assert.equal(off.lines.length,0);
+});
+
 test('User text is escaped for both text and attribute contexts', () => {
   assert.equal(esc(`<img src=x onerror="x">&'`), '&lt;img src=x onerror=&quot;x&quot;&gt;&amp;&#39;');
   assert.equal(esc(0), '0');

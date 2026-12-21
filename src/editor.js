@@ -429,6 +429,8 @@ class HomePulseEditor extends HTMLElement {
         <small>${t('Gælder frem til næste gruppe, enten til højre eller nedenunder.',
           'Sets the space to the next group, to the right or below.')}</small>`;
 
+    const showInfo = (key, label) => `<label class="check info-toggle">
+      <input type="checkbox" name="${key}" ${item[key] !== false ? 'checked' : ''}>${label}</label>`;
     const itemPanel = () => {
       const kinds = {
         button:t('Knap','Button'), light:t('Lampe','Light'), power:t('Elforbrug','Power'),
@@ -440,7 +442,13 @@ class HomePulseEditor extends HTMLElement {
           ${field('name', t('Knapnavn','Button name'), item.name, 'placeholder="Auto"')}
           ${select('kind', t('Type','Type'), kinds, item.kind || 'button')}
         </div>
-        ${entity('entity', t('Primær entitet','Primary entity'), item.entity, 'light.…')}`;
+        ${entity('entity', t('Primær entitet','Primary entity'), item.entity, 'light.…')}
+        ${showInfo('show_primary',t('Vis primær status','Show primary status'))}
+        <small>${item.kind==='printer'
+          ? t('Skjul fx Slukket her. Printerstatus og resttid styres under Sekundære entiteter.',
+              'Hide Off here. Manage printer status and time remaining under Secondary entities.')
+          : t('Ikon, farver og handlinger følger stadig entiteten, når status er skjult.',
+              'The icon, colours and actions still follow the entity when its status is hidden.')}</small>`;
     };
 
     const iconPanel = () => {
@@ -468,12 +476,20 @@ class HomePulseEditor extends HTMLElement {
       const secondary = n => {
         const key = n === 1 ? 'secondary' : 'secondary2';
         const label = n === 1 ? extra[item.kind] : item.kind === 'printer' ? t('Sluttid','End time') : null;
+        const title = label || t('Entitet ', 'Entity ') + n;
+        const info = item.kind==='printer' && n===2 ? t('Resttid','Time remaining') : title;
         return `<div class="secondary">
-          ${entity(key + '_entity', label || t('Entitet ', 'Entity ') + n, item[key + '_entity'])}
+          ${entity(key + '_entity', title, item[key + '_entity'])}
           ${field(key + '_name', t('Navn ', 'Name ') + n, item[key + '_name'], 'placeholder="' + t('Valgfrit','Optional') + '"')}
+          ${showInfo('show_' + key, t('Vis ','Show ') + info.toLowerCase())}
         </div>`;
       };
-      return `${secondary(1)}${secondary(2)}`;
+      return `${secondary(1)}${secondary(2)}
+        <small>${['camera','alarm'].includes(item.kind)
+          ? t('Giv den første entitet et navn for at vise den på sin egen linje. Den indgår altid i status.',
+              'Name the first entity to show it on its own line. It always contributes to the status.')
+          : t('Skjulte værdier bruges stadig til ikoner, farver og handlinger.',
+              'Hidden readings still drive icons, colours and actions.')}</small>`;
     };
 
     const movePanel = () => `${config.groups.length > 1 ? `<label>${t('Flyt til gruppe','Move to group')}<select id="move">${groupOptions()}</select></label>` : ''}
@@ -888,6 +904,8 @@ class HomePulseEditor extends HTMLElement {
     .gradient::-moz-color-swatch{background:var(--gradient)!important}
     .opacity{display:grid;grid-template-columns:auto minmax(36px,1fr) 68px;align-items:center;gap:8px}
     .secondary{grid-template-columns:1.55fr 1fr}
+    .secondary+.secondary{padding-top:12px;border-top:1px solid var(--hair)}
+    .check.info-toggle{grid-column:1/-1;align-content:center;cursor:pointer;color:var(--fg)}
     .two{grid-template-columns:repeat(2,minmax(0,1fr))}
     .three{grid-template-columns:repeat(3,minmax(0,1fr))}
     .four{grid-template-columns:repeat(4,minmax(0,1fr))}
