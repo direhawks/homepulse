@@ -40,9 +40,10 @@ class HomePulseColorEditor extends HTMLElement {
     });
   }
 
-  setContext({owner,parents,items,states,language}) {
+  setContext({owner,parents,items,states,language,iconSize}) {
     this.owner=owner;
     this.parents=parents;
+    this.iconSize=iconSize;
     this.t=(da,en)=>language==='en'?en:da;
     this.suggested=hpSuggestedStates(items,states);
     this.shadowRoot.innerHTML='<style>'+HomePulseColorEditor.css+'</style>'+
@@ -129,8 +130,8 @@ class HomePulseColorEditor extends HTMLElement {
         <button type="button" data-pick aria-expanded="false" aria-label="${name} · ${t('Vælg ikon','Choose icon')}">
           <span class="preview" aria-hidden="true"></span>${t('Ikon','Icon')}</button>
         <input data-icon-source aria-label="${name} · ${t('Ikon eller lokal sti','Icon or local path')}" spellcheck="false" autocomplete="off">
-        <button type="button" data-upload aria-label="${name} · ${t('Upload billede','Upload image')}">${t('Billede','Image')}</button>
-        <input hidden type="file" accept="image/png,image/webp,image/jpeg">
+        <button type="button" data-upload title="${hpIconHelp(t)}" aria-label="${name} · ${t('Upload billede','Upload image')}">${t('Billede','Image')}</button>
+        <input hidden type="file" accept="${hpIconAccept}">
         <button type="button" data-reset-icon aria-label="${t('Nulstil ikon','Reset icon')} · ${name}" title="${t('Nulstil ikon','Reset icon')}">↺</button>
       </div>
       <div data-error aria-live="polite"></div>
@@ -159,7 +160,7 @@ class HomePulseColorEditor extends HTMLElement {
     input.value='';
     const request=row.upload=Symbol();
     try {
-      const image=await hpReadIcon(file,this.t);
+      const image=await hpReadIcon(file,this.t,this.iconSize);
       if (row.isConnected && row.upload===request) this.save(row,'icon_source',image);
     } catch (error) {
       if (row.isConnected && row.upload===request) row.querySelector('[data-error]').textContent=error.message;

@@ -6,7 +6,7 @@ A Home Assistant dashboard card for controlling lights and devices and checking 
 
 *A fictional greenhouse using simulated readings. See the [example configuration](demo/showcase.json).*
 
-<!-- preview-digest: d725d5b2cf1393ee91e242319f79298ddca23c7830d04b24dd0af55cba6b41e1 -->
+<!-- preview-digest: fcc4e743fcb68332fa2cab61930e759e2fdec7df47780239e2a3d5b2e901a274 -->
 
 ## Installation
 
@@ -18,15 +18,17 @@ Add **HomePulse** in the dashboard editor. Leave width and height on Auto to fit
 
 - **Card and defaults** sets the theme, size, margins, group headings, spacing and default button style.
 - **Edit** beside a group opens its name, visibility, layout and style. Hidden groups remain accessible in the editor.
+- Under **Layout and spacing**, set **Columns** to a fixed number for tiles or light rows, including half-width groups. Existing YAML such as `columns: 6` now keeps six columns at every width. Select **Auto** or omit `columns` for a responsive layout.
 - Expand a group to add or edit a button, change its icon, show two extra readings or assign tap, hold, double-tap and icon actions.
+- Use **Remove button** or **Remove group** at the bottom of its menu. Check the name before confirming. Removing a group also removes its buttons from the card.
 
-Each button inherits settings from its group, then the card. Use ↺ to reset a single field.
+Each button inherits settings from its group, then the card. Use ↺ to reset a single field. Names and secondary text support 9–160 px. Icons support 12–512 px and scale down to fit the button.
 
 **States and thresholds** lets you set display text (`label`), an icon (`icon_source`), icon tint (`icon`) and text colour (`text`) independently. Use `On · {value}` to keep a light's brightness visible. The underlying HA state stays unchanged. The highest matching numeric minimum wins for each field.
 
-Pick an icon, enter an HA icon name or `/local/` path, or upload a PNG, JPEG or WebP up to 4 MB. Without a matching icon rule the button keeps its usual icon.
+Pick an icon, enter an HA icon name or `/local/` path, or upload a PNG, JPEG, GIF, SVG or WebP up to 4 MB. GIFs and self-contained, script-free SVGs retain animation. For a fan that only spins when on, set a still button icon and an animated `icon_source` for `on`.
 
-**Card background** uses the EcoPulse gradient. Buttons and light rows match its translucent statistics panels. Choose a colour directly or enter a HEX value, then adjust opacity (0–100%). **Reset to default** restores the background and leaves other settings alone. Under **Button background and opacity**, groups and individual buttons can return to their inherited settings.
+**Card background** controls the area around the buttons and defaults to the EcoPulse gradient. Buttons and light rows have their own opaque fill in each theme. Under **Button background and opacity**, use 100% to keep the colour independent or lower it to let the card show through. Resetting the card background leaves button settings alone.
 
 **Light slider and fade** controls thickness, fill, track and thumb. HomePulse requests a 100 ms fade on lights with [transition support](https://developers.home-assistant.io/docs/core/entity/light/). Set the fade to 0 to leave timing to the integration.
 

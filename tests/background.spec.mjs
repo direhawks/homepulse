@@ -42,25 +42,28 @@ test('EcoPulse defaults match both themes. Opacity follows the theme without fad
   await expect(card(page).locator('.tile').first()).toHaveCSS('opacity','1');
 });
 
-test('Tiles and light rows track EcoPulse statistics panels in both themes without saving overrides', async ({page}) => {
+test('Tiles, light rows and their editor follow the theme with opaque defaults and no saved overrides', async ({page}) => {
   await openPanel(page,'global','card');
   await field(page,'theme').selectOption('auto');
   await openPanel(page,'global','background');
   const before = await card(page).evaluate(c=>c.cfg);
-  for (const [darkMode,alpha,edge,label,percent] of [
-    [true, '0.027', '65, 74, 83', '156, 166, 178', '3'],
-    [false, '0.66', '195, 206, 216', '88, 105, 120', '66']
+  for (const [darkMode,fill,edge,label,hex] of [
+    [true, '38, 42, 47', '65, 74, 83', '156, 166, 178', '#262a2f'],
+    [false, '248, 250, 251', '195, 206, 216', '88, 105, 120', '#f8fafb']
   ]) {
     for (const part of [card(page),editor(page)]) {
       await part.evaluate((el,darkMode)=>{el.hass={...el.hass,themes:{darkMode}};},darkMode);
     }
     for (const selector of ['.tile.row','.tile:not(.row)']) {
       const tile = card(page).locator(selector).first();
-      await expect(tile).toHaveCSS('background-color',`rgba(255, 255, 255, ${alpha})`);
+      await expect(tile).toHaveCSS('background-color',`rgb(${fill})`);
       await expect(tile).toHaveCSS('border-top',`1px solid rgb(${edge})`);
     }
     await expect(card(page).locator('[data-tone=muted] .state').first()).toHaveCSS('color',`rgb(${label})`);
-    await expect(field(page,'style.background_opacity')).toHaveValue(percent);
+    await expect(field(page,'style.background_opacity')).toHaveValue('100');
+    await expect(field(page,'style.background_color')).toHaveValue(hex);
+    await expect(editor(page).locator('[data-background-hex]')).toHaveValue(hex);
+    await expect(editor(page).locator('[data-scale="style.background_opacity"]')).toHaveValue('100');
   }
   expect(await card(page).evaluate(c=>c.cfg)).toEqual(before);
 });
@@ -92,7 +95,8 @@ test('Button background reset follows the parent and preserves unrelated local s
   await expect(opacity).toHaveValue('70');
   await openPanel(page,'global','background');
   await reset.click();
-  await expect(opacity).toHaveValue('3');
+  await expect(opacity).toHaveValue('100');
+  await expect(hex).toHaveValue('#262a2f');
   expect(await card(page).evaluate(c=>c.cfg)).not.toHaveProperty('style');
 });
 
@@ -169,4 +173,53 @@ test('Malformed colours cannot replace the gradient, and opacity is clamped for 
   await expect(surface(page)).toHaveCSS('background-color',/\/ 0\)$/);
   await card(page).evaluate(c=>c.setConfig({...c.cfg,background_opacity:'broken'}));
   await expect(surface(page)).toHaveCSS('background-color','rgb(255, 128, 64)');
+});
+
+test('Changing the card background leaves the visible tile and light row fills unchanged', async ({page}) => {
+  const tile = card(page).locator('.tile:not(.row)').first();
+  const lightRow = card(page).locator('.tile.row').first();
+  // Sample the painted surface just inside the top edge and in the gap between groups.
+  // Comparing CSS alone misses translucent buttons picking up the colour underneath.
+  const sample = async (target, gap=false) => {
+    const {x,y,height} = await target.boundingBox();
+    return page.screenshot({clip:{x:Math.round(x+24), y:Math.round(y+(gap ? height+3 : 4)), width:4, height:3}});
+  };
+  const buttons = async () => [await sample(tile),await sample(lightRow)];
+  for (const theme of ['dark','light']) {
+    await openPanel(page,'global','card');
+    await field(page,'theme').selectOption(theme);
+    await openPanel(page,'global','surface');
+    const original = await sample(tile,true);
+    const fills = await buttons();
+    await field(page,'background_color').fill('#ff0088');
+    const coloured = await sample(tile,true);
+    expect(coloured).not.toEqual(original);
+    expect(await buttons()).toEqual(fills);
+    await field(page,'background_opacity').fill('0');
+    expect(await sample(tile,true)).not.toEqual(coloured);
+    expect(await buttons()).toEqual(fills);
+    await editor(page).locator('[data-cmd="clear-background"]').click();
+    expect(await sample(tile,true)).toEqual(original);
+    expect(await buttons()).toEqual(fills);
+  }
+});
+
+test('A saved opacity only reveals the card on the chosen light. Reset restores full coverage', async ({page}) => {
+  await openPanel(page,'group','background',1);
+  await field(page,'style.background_color').fill('#244060');
+  await openPanel(page,'item','background',1,0);
+  await field(page,'style.background_opacity').fill('0');
+  await openPanel(page,'global','surface');
+  await field(page,'background_color').fill('#bc2860');
+  const rows=card(page).locator('.tile.row');
+  const first=rows.first(), second=rows.nth(1);
+  await expect(first).toHaveCSS('background-color',/\/ 0\)$/);
+  await expect(second).toHaveCSS('background-color','rgb(36, 64, 96)');
+  await expect(rows.nth(4)).toHaveCSS('background-color','rgb(38, 42, 47)');
+  await editor(page).locator('[data-cmd="clear-background"]').click();
+  await expect(first).toHaveCSS('background-color',/\/ 0\)$/);
+  await openPanel(page,'item','background',1,0);
+  await editor(page).locator('[data-cmd="reset-background_opacity"]').click();
+  await expect(first).toHaveCSS('background-color','rgb(36, 64, 96)');
+  await expect(field(page,'style.background_opacity')).toHaveValue('100');
 });

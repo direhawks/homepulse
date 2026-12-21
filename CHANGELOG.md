@@ -1,5 +1,16 @@
 # HomePulse
 
+## 1.3.2
+
+- Changing the card colour or opacity now leaves buttons and light rows unchanged by default. Both themes use opaque button backgrounds. Explicit button opacity below 100% still lets the card show through.
+- Set button names and secondary text up to 160 px and icons up to 512 px across card defaults, groups and individual buttons. Icons scale down when space is limited.
+- Use animated GIFs and self-contained SVGs for button icons, states and thresholds. PNG, JPEG and WebP uploads now retain more detail when a larger icon size is set before upload.
+- Keep the selected number of columns across Masonry widths, including camera buttons, light rows and half-width groups. Changing text size, icons or margins preserves the grid.
+- Enter more than eight columns in the editor or YAML. Numeric `columns` settings now specify a fixed count. Select **Auto** or clear the field for a responsive layout.
+- Keep partially filled rows aligned. On very narrow cards, a dense group can scroll horizontally if its text cannot fit.
+- Remove a button or group directly from the bottom of its menu. Both the new shortcut and the original move and copy panel ask for confirmation by name.
+- Find **+ Group** and **Add button** more easily in the group tree with matching blue buttons in both themes.
+
 ## 1.3.1
 
 - Set custom display text for each state and threshold without changing the Home Assistant state or actions. Include `{value}` to show the original reading alongside your text.

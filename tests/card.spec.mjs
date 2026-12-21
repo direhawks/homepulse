@@ -193,7 +193,7 @@ test('Button, group and global styles remain separate when applied in different 
   }
 });
 
-test('Maximum icon, fonts and margins keep readable controls on a narrow column',async({page})=>{
+test('Large icons, fonts and maximum margins keep readable controls on a narrow column',async({page})=>{
   await card(page).evaluate(c=>{
     const config=structuredClone(c.cfg);
     for(const n of [0,1,5]){
@@ -213,6 +213,23 @@ test('Maximum icon, fonts and margins keep readable controls on a narrow column'
     expect(await b.locator('.labels').evaluate(t=>t.clientWidth>32&&t.scrollWidth<=t.clientWidth+1)).toBeTruthy();
     expect(await b.evaluate(t=>t.scrollWidth<=t.clientWidth+1)).toBeTruthy();
   }
+});
+
+test('Oversized YAML styles are bounded and wrap within auto and fixed groups on narrow cards',async({page})=>{
+  const c=card(page);
+  await c.evaluate(el=>{
+    const item={kind:'button',name:'WWW',entity:'switch.demo_fan',secondary_entity:'switch.demo_tv'};
+    el.setConfig({width:288,card_margin:{left:64,right:64},
+      style:{padding:20,margin_left:20,margin_right:20,icon_size:999,name_size:999,secondary_size:999},
+      groups:[{items:[item]},{columns:6,style:{name_size:80,secondary_size:80},items:Array(6).fill(item)}]});
+  });
+  const large=button(page,'0:0');
+  await expect(large.locator('.name')).toHaveCSS('font-size','160px');
+  await expect(large.locator('.extra')).toHaveCSS('font-size','160px');
+  await expect(large).toHaveCSS('--icon','512px');
+  expect(await c.locator('.control').evaluateAll(nodes=>nodes.every(el=>
+    el.scrollWidth<=el.clientWidth+1 && el.querySelector('ha-icon').clientWidth<=el.clientWidth+1))).toBe(true);
+  expect(await surface(page).evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
 });
 
 test('Stacking maximum card and button margins leaves enough room for the text',async({page})=>{

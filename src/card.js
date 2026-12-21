@@ -55,12 +55,20 @@ function hpGap(config, group, fallback) {
   return units(group.gap_after,units(config.group_gap,fallback,0,96),0,96);
 }
 
+// A number is an explicit grid. Missing or "auto" keeps the responsive layout.
+function hpFixedColumns(group) {
+  const count = hpNumber(group.columns);
+  return Number.isSafeInteger(count) && count > 0 ? count : null;
+}
+
+const hpAutoColumns = group => group.layout === 'lights' ? 1 : 4;
+
 const hpSides = ['top','right','bottom','left'];
 function applyAppearance(box, item, s) {
   const light = item.kind === 'light';
   const values = {
-    name: ['name_size',13,9,36], second: ['secondary_size',12,9,36],
-    icon: ['icon_size',light ? 18 : 22,12,96], pad: ['padding',8],
+    name: ['name_size',13,...hpTextRange], second: ['secondary_size',12,...hpTextRange],
+    icon: ['icon_size',light ? 18 : 22,...hpIconRange], pad: ['padding',8],
     gap: ['gap',4], radius: ['radius',11], 'icon-gap': ['icon_gap',3],
     height: ['min_height',light ? 52 : 80,32,320]
   };
@@ -72,9 +80,9 @@ function applyAppearance(box, item, s) {
   }
   const tile = box.querySelector('.tile');
   const fill = hpBackground(s);
-  // With no overrides CSS supplies the exact, theme-dependent EcoPulse panel alpha.
+  // Only an explicit button opacity should let the card show through.
   if (fill.color || s.background_opacity != null) {
-    tile.style.setProperty('--tile-fill',hpTint(fill.color || '#ffffff',fill.opacity));
+    tile.style.setProperty('--tile-fill',hpTint(fill.color || 'var(--tile-base)',fill.opacity));
   }
   if (light) {
     const slider = box.querySelector('.slider');
@@ -87,7 +95,9 @@ function applyAppearance(box, item, s) {
   // Keep the requested margins unless they would squeeze out the label on a narrow tile.
   for (const [i,side] of hpSides.entries()) {
     const gap = margins[i]+'px';
-    tile.style.setProperty('margin-'+side, i%2 ? 'min('+gap+', max(0px, 50cqi - min(var(--pad), 12cqi) - 25px))' : gap);
+    tile.style.setProperty('margin-'+side, i%2
+      ? 'min('+gap+', max(0px, 50cqi - min(var(--pad), 12cqi) - max(25px, 0.6 * max(var(--name), var(--second)))))'
+      : gap);
   }
   if (s.padding != null) tile.style.padding = 'var(--pad) min(var(--pad), 12cqi)';
   return margins[1] + margins[3];
@@ -194,7 +204,7 @@ class HomePulseCard extends HTMLElement {
   }
   watch() {
     if (!this.isConnected || !this.cfg) return;
-    this.shadowRoot.querySelectorAll('.group').forEach(el=>{
+    this.shadowRoot.querySelectorAll('.group[data-auto]').forEach(el=>{
       this.fit(el,el.clientWidth);
       this.measure.observe(el);
     });
@@ -228,7 +238,7 @@ class HomePulseCard extends HTMLElement {
     for (const [index,row] of layout.entries()) {
       rows += Math.max(...row.map(gi=>{
         const g=this.cfg.groups[gi];
-        const cols=units(g.columns,g.layout==='lights'?1:4,1,8);
+        const cols=hpFixedColumns(g) ?? hpAutoColumns(g);
         return (hpShowGroup(this.cfg,g) ? .7 : 0) + Math.ceil(g.items.length / cols)*(g.layout==='lights'?1.1:1.75);
       }));
       if (index < layout.length-1) rows += hpGap(this.cfg,this.cfg.groups[row.at(-1)],9)/50;
@@ -298,12 +308,13 @@ class HomePulseCard extends HTMLElement {
       const show = hpShowGroup(config,g);
       if (!show) this.closed.delete(gi);
       const open = !this.closed.has(gi);
-      const cols = Math.round(units(g.columns,rows?1:4,1,8));
+      const fixed = hpFixedColumns(g);
+      const cols = fixed ?? hpAutoColumns(g);
       section.innerHTML = (show ? `<button type="button" class="cap" data-group="${gi}" aria-expanded="${open}">
         <span>${esc(g.title)}</span><ha-icon icon="mdi:chevron-down"></ha-icon></button>`:'')+
-        `<div class="group" data-cols="${cols}" ${open?'':'hidden'}><div class="items ${rows?'rows':''}"></div></div>`;
+        `<div class="group" data-cols="${cols}" ${fixed?'':'data-auto'} ${open?'':'hidden'}><div class="items ${rows?'rows':''}"></div></div>`;
       const grid = section.querySelector('.items');
-      let minimum = 78;
+      let minimum = 78, largestText = 0;
       g.items.forEach((item,ii)=>{
         const id = gi+':'+ii, light = item.kind==='light';
         const box = document.createElement('div');
@@ -318,7 +329,9 @@ class HomePulseCard extends HTMLElement {
         const appearance = hpStyle(item,config,g);
         const margins = applyAppearance(box,item,appearance);
         const px = key=>parseFloat(box.style.getPropertyValue('--'+key));
-        minimum = Math.max(minimum,margins+Math.max(78,3*px('name'),3*px('second'),1.4*px('icon'),4*px('pad')));
+        const text = Math.max(px('name'),px('second'));
+        largestText = Math.max(largestText,text);
+        if (!fixed) minimum = Math.max(minimum,margins+Math.max(78,3*text,1.4*px('icon'),4*px('pad')));
         const tile = box.querySelector('.tile');
         tile.dataset.kind=item.kind || 'button';
         const entry = {item,button:box.querySelector('button'),slider:box.querySelector('input'),tile,
@@ -331,7 +344,14 @@ class HomePulseCard extends HTMLElement {
         this.entries.set(id,entry);
         grid.append(box);
       });
-      grid.dataset.minimum=minimum;
+      // Leave room for a single glyph and side padding at extreme densities.
+      grid.style.setProperty('--cell-min',Math.ceil(largestText*1.7)+'px');
+      if (fixed) {
+        // Keep manual rows intact, even in a half-width group. Only create tracks
+        // for actual items, reserving any unused space at the end of a short row.
+        grid.parentElement.style.setProperty('--cols',fixed);
+        if (fixed > g.items.length) grid.style.setProperty('--tracks',g.items.length);
+      } else grid.dataset.minimum=minimum;
       return section;
     };
     for (const row of hpGroupRows(config.groups)) {
@@ -478,7 +498,7 @@ class HomePulseCard extends HTMLElement {
       group.hidden=!group.hidden;
       if(group.hidden) this.closed.add(gi); else this.closed.delete(gi);
       b.setAttribute('aria-expanded',String(!group.hidden));
-      this.fit(group,group.clientWidth);
+      if (group.hasAttribute('data-auto')) this.fit(group,group.clientWidth);
       return;
     }
     const key=b.dataset.item;
