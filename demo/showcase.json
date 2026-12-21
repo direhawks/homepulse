@@ -24,9 +24,9 @@
         "style": {"name_size": 14, "min_height": 58, "icon_size": 22, "icon_gap": 7,
           "slider_height": 8, "slider_color": "#8fdaac", "slider_thumb_color": "#c5f8d7"},
         "items": [
-          {"kind": "light", "entity": "light.demo_basil", "name": "Basilikum", "icon": "mdi:leaf"},
-          {"kind": "light", "entity": "light.demo_chilli", "name": "Chiliplanter", "icon": "mdi:chili-medium"},
-          {"kind": "light", "entity": "light.demo_lemon", "name": "Citrontræ", "icon": "mdi:fruit-citrus"}
+          {"kind": "light", "entity": "light.demo_basil", "name": "Basilikum", "icon": "mdi:leaf", "show_primary": false},
+          {"kind": "light", "entity": "light.demo_chilli", "name": "Chiliplanter", "icon": "mdi:chili-medium", "show_primary": false},
+          {"kind": "light", "entity": "light.demo_lemon", "name": "Citrontræ", "icon": "mdi:fruit-citrus", "show_primary": false}
         ]
       },
       {

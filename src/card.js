@@ -411,7 +411,7 @@ class HomePulseCard extends HTMLElement {
     const rule=hpResolveRules(e.owners,e.model.status,brightness ?? e.model.numeric);
     // Display labels never change the raw state, numeric thresholds or actions.
     const original=brightness==null ? e.model.value : brightness+' %';
-    const label=rule.label ? rule.label.replaceAll('{value}',()=>original) : original;
+    const label=!e.model.showValue ? '' : rule.label ? rule.label.replaceAll('{value}',()=>original) : original;
     e.state.textContent=label;
     e.state.hidden=!label;
     e.button.setAttribute('aria-label',[e.accessibleName,label,...e.model.lines].filter(Boolean).join(', '));

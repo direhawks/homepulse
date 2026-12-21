@@ -1,5 +1,11 @@
 # HomePulse
 
+## 1.3.4
+
+- Hide a button's primary status in **Name and entity**. Keep the name and icon visible while hiding text such as Active on a camera or Off on a 3D printer.
+- Show or hide each secondary reading separately in **Secondary entities**, including power, player count, printer stage and time remaining. Existing dashboards keep their current layout.
+- Use `show_primary: false`, `show_secondary: false` or `show_secondary2: false` on individual items in YAML. Hidden values still control icons, colours, actions and sliders.
+
 ## 1.3.3
 
 - Use AffaldDK icons directly on buttons, light rows, states and thresholds. With AffaldDK installed in Home Assistant, enter a path such as `/affalddk/img/restaffaldmadaffald.svg` in the editor or YAML. Previously saved paths work after updating.
