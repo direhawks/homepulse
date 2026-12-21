@@ -1,3 +1,7 @@
+// The editor and the card use the same pixel ranges, including YAML overrides.
+const hpTextRange = [9, 160];
+const hpIconRange = [12, 512];
+
 // Home Assistant state is input only. Never write optimistic values back to hass.states.
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({
@@ -235,12 +239,41 @@ function hpSuggestedStates(items, states) {
   return [...result].filter(Boolean);
 }
 
+// Validate uploaded SVGs and YAML the same way. The parsed tree is never mounted.
+// Avoid reparsing the same small icons on each brightness update.
+const hpCheckedSvgs = new Set();
+function hpSvgImage(source) {
+  if (hpCheckedSvgs.has(source)) return true;
+  try {
+    const data = atob(source.slice(source.indexOf(',')+1));
+    const xml = new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(data,c=>c.charCodeAt(0)));
+    if (/<!ENTITY|<\?xml-stylesheet/i.test(xml)) return false;
+    const doc = new DOMParser().parseFromString(xml,'image/svg+xml');
+    const root = doc.documentElement;
+    if (root.localName !== 'svg' || root.namespaceURI !== 'http://www.w3.org/2000/svg' || doc.querySelector('parsererror')) return false;
+    for (const el of doc.getElementsByTagName('*')) {
+      if (/^(script|foreignObject|iframe|object|embed)$/i.test(el.localName)) return false;
+      for (const attr of el.attributes) {
+        if (/^on/i.test(attr.localName) || (attr.localName==='href' && !attr.value.trim().startsWith('#'))) return false;
+      }
+    }
+  } catch { return false; }
+  if (source.length < 65536) {
+    if (hpCheckedSvgs.size >= 24) hpCheckedSvgs.delete(hpCheckedSvgs.values().next().value);
+    hpCheckedSvgs.add(source);
+  }
+  return true;
+}
+
 // Keep icon_source independent of the existing "icon" HEX tint in saved rules.
 function hpIconType(value) {
   if (typeof value !== 'string') return null;
   if (/^[a-z0-9_-]+:[a-z0-9_-]+$/i.test(value)) return 'icon';
   if (/^\/local\/[^\s\\"<>]+$/i.test(value) && !/(?:^|\/)(?:\.|%2e){1,2}(?:\/|$|[?#])/i.test(value)) return 'local';
   if (/^data:image\/(?:jpeg|png|webp);base64,[a-zA-Z0-9+/]+={0,2}$/i.test(value)) return 'image';
+  // The base64 signatures for GIF87a and GIF89a.
+  if (/^data:image\/gif;base64,R0lGOD(?:dh|lh)[a-zA-Z0-9+/]+={0,2}$/.test(value)) return 'image';
+  if (/^data:image\/svg\+xml;base64,[a-zA-Z0-9+/]+={0,2}$/i.test(value) && hpSvgImage(value)) return 'image';
   return null;
 }
 

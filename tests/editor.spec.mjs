@@ -118,6 +118,48 @@ test('Per-button typography, icon, colors, spacing and four margins render indep
   await expect(first.locator('.icon ha-icon')).toHaveCSS('width', '29px');
 });
 
+test('Large text and icons follow the sliders, number inputs and inherited sizes through YAML', async ({page}) => {
+  await page.locator('#config').click();
+  await page.locator('#code').fill(`type: custom:homepulse-card
+groups:
+  - title: Lys
+    layout: lights
+    items: [{kind: light, entity: light.demo_kitchen, name: Spot}]`);
+  await page.locator('#apply').click();
+  await page.locator('#viewport-mode').selectOption('wide');
+  await page.locator('#edit').click();
+  const lamp = control(page,'0:0');
+  const check = async (name,secondary,icon) => {
+    await expect(lamp.locator('.name')).toHaveCSS('font-size',name+'px');
+    await expect(lamp.locator('.state')).toHaveCSS('font-size',secondary+'px');
+    await expect(lamp.locator('.icon ha-icon')).toHaveCSS('width',icon+'px');
+  };
+  for (const [scope,name,secondary,icon] of [['global',48,42,128],['group',80,72,256],['item',160,160,512]]) {
+    await openPanel(page,scope,'sizes',0);
+    for (const [key,value] of Object.entries({name_size:name,secondary_size:secondary,icon_size:icon})) {
+      const input = field(page,'style.'+key);
+      const slider = editor(page).locator(`[data-scale="style.${key}"]`);
+      if (scope === 'item') await slider.press('End');
+      else await input.fill(String(value));
+      await expect(input).toHaveValue(String(value));
+      await expect(slider).toHaveValue(String(value));
+    }
+    await check(name,secondary,icon);
+  }
+  await page.locator('#config').click();
+  await page.locator('#apply').click();
+  await page.reload();
+  await page.locator('#viewport-mode').selectOption('wide');
+  await check(160,160,512);
+  await page.locator('#edit').click();
+  await openPanel(page,'item','sizes',0);
+  await command(page,'reset-icon_size');
+  await check(160,160,256);
+  await openPanel(page,'group','sizes',0);
+  await command(page,'reset-icon_size');
+  await check(160,160,128);
+});
+
 test('Global settings stay live except for individual overrides, including zero and reset', async ({page}) => {
   const first = control(page,'1:0'), peer = control(page,'1:1');
   const local = () => card(page).evaluate(c => c.cfg.groups[1].items[0].style);
@@ -274,6 +316,42 @@ test('Group styles inherit only global defaults and preserve button overrides on
   await expect(first.locator('.name')).toHaveCSS('font-size','14px');
 });
 
+test('Both add actions stay distinct and readable on a narrow tree in either theme', async ({page}) => {
+  await page.setViewportSize({width:320,height:750});
+  const root=editor(page);
+  for (const theme of ['light','dark']) {
+    await root.evaluate((el,theme)=>el.setConfig({...el.config,theme}),theme);
+    const buttons=root.locator('[data-cmd="add-group"], [data-cmd="add-item"]');
+    await expect(buttons).toHaveCount(2);
+    const fills=new Set();
+    for (const button of await buttons.all()) {
+      await expect(button).toBeVisible();
+      const measure=()=>button.evaluate(el=>{
+        const {backgroundColor:fill,color}=getComputedStyle(el);
+        const luminance=rgb=>{
+          const [r,g,b]=rgb.match(/\d+/g).map(v=>v/255).map(v=>v<=0.04045 ? v/12.92 : ((v+0.055)/1.055)**2.4);
+          return 0.2126*r+0.7152*g+0.0722*b;
+        };
+        const a=luminance(fill), b=luminance(color);
+        return {fill,contrast:(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05),
+          iconMatches:getComputedStyle(el.querySelector('ha-icon')).color===color,
+          fits:el.scrollWidth<=el.clientWidth+1 && el.getBoundingClientRect().right<=innerWidth};
+      });
+      for (const hover of [false,true]) {
+        if (hover) await button.hover();
+        else await page.mouse.move(0,0);
+        const result=await measure();
+        expect(result).toMatchObject({fits:true,iconMatches:true});
+        expect(result.fill).toMatch(/^rgb\(/);
+        expect(result.contrast).toBeGreaterThanOrEqual(4.5);
+        if (!hover) fills.add(result.fill);
+      }
+    }
+    expect(fills.size).toBe(1);
+    expect(fills.has(await root.locator('.opened .folder').evaluate(el=>getComputedStyle(el).backgroundColor))).toBe(false);
+  }
+});
+
 test('Empty groups can be styled before adding their first button', async ({page}) => {
   await command(page,'add-group');
   await expect(field(page,'group.title')).toBeFocused();
@@ -351,6 +429,35 @@ test('Card margins start at zero and the optional card title can be enabled or h
   await expect(main).toHaveCSS('padding','0px');
   expect(await card(page).evaluate(c=>c.cfg.card_margin)).toBeUndefined();
 });
+
+for (const [scope,panel,label] of [['item','move','Fjern knap'],['group','order','Fjern gruppe']]) {
+  test(`The ${scope} menu ends with a removal shortcut that confirms only the selected ${scope}`, async ({page}) => {
+    const root = editor(page);
+    const groups = () => card(page).evaluate(c => c.cfg.groups);
+    const before = await groups();
+    const remove = root.locator(`[data-cmd="remove-${scope}"]`);
+    await expect(remove).toHaveCount(0);
+    await go(page,'global');
+    await expect(remove).toHaveCount(0);
+    await openPanel(page,scope,panel,2,1);
+    await expect(remove).toBeVisible();
+    await go(page,'prev');
+    await expect(root.locator('button:visible').last()).toHaveAccessibleName(label);
+    await expect(remove).toHaveClass(/danger/);
+    await remove.click();
+    await expect(root.locator('#status')).toContainText(scope==='item' ? before[2].items[1].name : before[2].title);
+    await expect(root.locator('[data-cmd="cancel-remove"]')).toBeFocused();
+    await command(page,'cancel-remove');
+    await expect(remove).toBeFocused();
+    expect(await groups()).toEqual(before);
+    await remove.click();
+    await command(page,'delete-'+scope);
+    if (scope === 'item') before[2].items.splice(1,1);
+    else before.splice(2,1);
+    expect(await groups()).toEqual(before);
+    await expect(root.locator('.tree')).toBeVisible();
+  });
+}
 
 test('Duplicate, reorder and remove preserve the original and allow cancellation', async ({page}) => {
   const switches = card(page).locator('button[data-item]');

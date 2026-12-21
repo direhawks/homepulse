@@ -15,25 +15,47 @@ function hpIconPalette(selected) {
     aria-pressed="${selected === icon}"><ha-icon icon="${icon}" aria-hidden="true"></ha-icon></button>`).join('');
 }
 
-// Keep the same size limits and bitmap format for fixed icons and rule overrides.
-async function hpReadIcon(file,t) {
-  if (file.size > 4 * 1024 * 1024 || !['image/png','image/webp','image/jpeg'].includes(file.type)) {
-    throw Error(t('Vælg PNG, JPG eller WebP på højst 4 MB.', 'Choose PNG, JPG or WebP up to 4 MB.'));
+const hpIconFormats = {png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',svg:'image/svg+xml',webp:'image/webp'};
+const hpIconAccept = [...new Set(Object.values(hpIconFormats))].join(',');
+const hpIconHelp = t=>t('PNG, JPG, GIF, SVG eller WebP · maks. 4 MB','PNG, JPG, GIF, SVG or WebP · max. 4 MB');
+
+async function hpReadIcon(file,t,iconSize) {
+  const extension = file.name.split('.').pop().toLowerCase();
+  const type = !file.type || file.type==='application/octet-stream' || file.type==='image/jpg'
+    ? hpIconFormats[extension] : file.type;
+  if (file.size > 4 * 1024 * 1024 || !Object.values(hpIconFormats).includes(type)) {
+    throw Error(hpIconHelp(t));
   }
-  const url = URL.createObjectURL(file);
+  const blob = file.type===type ? file : file.slice(0,file.size,type);
+  let url;
   try {
     const image = new Image();
+    // Canvas freezes animation at one frame. Preserve GIF frames and SVG vectors.
+    if (type==='image/gif' || type==='image/svg+xml') {
+      const source = await new Promise((resolve,reject)=>{
+        const reader = new FileReader();
+        reader.onload = ()=>resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+      if (hpIconType(source)!=='image') throw Error();
+      image.src = source;
+      await image.decode();
+      return source;
+    }
+    url = URL.createObjectURL(blob);
     image.src = url;
     await image.decode();
     const canvas = document.createElement('canvas');
-    const scale = Math.min(1, 96 / Math.max(image.naturalWidth, image.naturalHeight));
+    const side = units(iconSize,96,96,hpIconRange[1]);
+    const scale = Math.min(1, side / Math.max(image.naturalWidth, image.naturalHeight));
     canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
     canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
     canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
     return canvas.toDataURL('image/png');
   } catch {
     throw Error(t('Billedet kunne ikke læses.', 'Unable to read this image.'));
-  } finally { URL.revokeObjectURL(url); }
+  } finally { if (url) URL.revokeObjectURL(url); }
 }
 
 class HomePulseEditor extends HTMLElement {
@@ -86,23 +108,17 @@ class HomePulseEditor extends HTMLElement {
     this._hass = value;
     if (this.config && previous !== this.theme) {
       this.shadowRoot.querySelector('section').dataset.theme = this.theme;
-      if (this.panel === 'background') this.syncTileOpacity();
+      if (this.panel === 'background' && !this.effectiveStyle.background_color) {
+        const hex = this.shadowRoot.querySelector('[data-background-hex]');
+        this.shadowRoot.querySelector('[name="style.background_color"]').value = this.tileBase;
+        if (hex !== this.shadowRoot.activeElement) hex.value = this.tileBase;
+      }
     }
     this.showFadeSupport();
   }
 
-  // Show rounded EcoPulse alpha without writing a manual override into YAML.
-  tileOpacity(style) {
-    const fill = hpBackground(style);
-    if (fill.color || style.background_opacity != null) return fill.opacity;
-    return this.lightTheme ? 66 : 3;
-  }
-
-  syncTileOpacity() {
-    const opacity = this.tileOpacity(this.effectiveStyle);
-    this.shadowRoot.querySelector('[name="style.background_opacity"]').value = opacity;
-    this.shadowRoot.querySelector('[data-scale="style.background_opacity"]').value = opacity;
-  }
+  // Opaque equivalents of the EcoPulse panel over the midpoint of each gradient.
+  get tileBase() { return this.lightTheme ? '#f8fafb' : '#262a2f'; }
 
   showFadeSupport() {
     const info=this.shadowRoot.querySelector('[data-fade-support]');
@@ -293,10 +309,12 @@ class HomePulseEditor extends HTMLElement {
     const related = all ? '' : group
       ? `<button type="button" class="subtop" data-go="members">${icon('mdi:gesture-tap-button')}<span>${t('Knapper i gruppen','Group buttons')}</span>${icon('mdi:chevron-right')}</button>`
       : `<button type="button" class="subtop" data-go="group" data-g="${this.g}">${icon('mdi:layers-outline')}<span>${t('Redigér gruppen','Edit group')} · ${esc(this.groupLabel(this.group,this.g))}</span>${icon('mdi:chevron-right')}</button>`;
+    const remove = all ? '' : `<button type="button" class="danger quick-remove" data-cmd="remove-${this.styleScope}">
+      ${icon('mdi:trash-can-outline')}${group ? t('Fjern gruppe','Remove group') : t('Fjern knap','Remove button')}</button>`;
     return `${back('home',t('Gruppetræ','Group tree'))}
       <div class="identity">${icon(all?'mdi:card-outline':group?'mdi:layers-outline':'mdi:gesture-tap-button')}
         <div><small>${title}</small><strong>${caption}${esc(name)}</strong></div></div>
-      ${list(basics)}<div class="groupblock"><div class="kicker">${description}</div>${list(style)}</div>${related}`;
+      ${list(basics)}<div class="groupblock"><div class="kicker">${description}</div>${list(style)}</div>${related}${remove}`;
   }
 
 
@@ -338,7 +356,7 @@ class HomePulseEditor extends HTMLElement {
     const resetBackground = t('Nulstil til standard','Reset to default');
     const backgroundPicker = (name, color, reset = '') => {
       const gradient = !color && name === 'background_color';
-      const value = color || (gradient ? (this.lightTheme ? '#e2e8ee' : '#13171c') : '#ffffff');
+      const value = color || (gradient ? (this.lightTheme ? '#e2e8ee' : '#13171c') : this.tileBase);
       return `<div class="background-picker${reset ? ' with-reset' : ''}">
         ${field(name,t('Farve','Colour'),value,`type="color" class="${gradient ? 'gradient' : ''}"`)}
         <label>HEX<input data-background-hex autocomplete="off" spellcheck="false"
@@ -355,8 +373,8 @@ class HomePulseEditor extends HTMLElement {
             <input id="alpha" type="range" min="0" max="100" value="${opacity}" data-scale="background_opacity">
             <input type="number" min="0" max="100" name="background_opacity" aria-label="${opacityLabel}" value="${opacity}">
           </div>
-          <small>${t('Standard er EcoPulses farveforløb. Ved 0 % er baggrunden helt gennemsigtig.',
-            'The default is the EcoPulse gradient. At 0% the background is transparent.')}</small>
+          <small>${t('Gælder selve kortet. Vælg Knapbaggrund og opacitet for at ændre knapper og lysrækker.',
+            'Applies to the card itself. Use Button background and opacity to change buttons and light rows.')}</small>
           ${button('clear-background',resetBackground)}`;
     };
 
@@ -396,8 +414,13 @@ class HomePulseEditor extends HTMLElement {
 
     const groupLayout = () => `<div class="two">
           ${select('group.layout', t('Visning', 'Layout'), {tiles:t('Knapper','Tiles'), lights:t('Lysrækker','Light rows')}, g.layout || 'tiles')}
-          ${field('group.columns', t('Maks. kolonner', 'Max columns'), g.columns, 'type="number" min="1" max="8" placeholder="Auto"')}
+          <div class="gap-field">
+            ${field('group.columns', t('Kolonner', 'Columns'), hpFixedColumns(g), 'type="number" min="1" step="1" placeholder="Auto"')}
+            ${button('clear-group.columns','Auto',hpFixedColumns(g)==null)}
+          </div>
         </div>
+        <small>${t('Angiv et fast antal kolonner, eller vælg Auto for at tilpasse antallet til bredden.',
+          'Enter a fixed column count or choose Auto to fit the available width.')}</small>
         <label class="check"><input name="group.half" type="checkbox" ${g.half ? 'checked' : ''}>${t('Halv bredde, når der er plads', 'Half width when space allows')}</label>
         ${gapField('group.gap_after',t('Afstand efter gruppen i px','Space after group in px'),
           g.gap_after,t('Følg kortet','Follow card'),config.group_gap)}
@@ -427,7 +450,8 @@ class HomePulseEditor extends HTMLElement {
           ${button('picture', t('Billede','Image'))}
           ${image ? button('clear-icon',t('Fjern','Remove'),false,'danger') : ''}
         </div>
-        <input hidden type="file" id="file" accept="image/png,image/webp,image/jpeg">
+        <input hidden type="file" id="file" accept="${hpIconAccept}">
+        <small>${hpIconHelp(t)}</small>
         <datalist id="icons">${hpIcons.map(icon => opt(icon, '', '')).join('')}</datalist>
         <details><summary>${t('Vælg ikon','Choose icon')}</summary>
           <div class="palette">${hpIconPalette(item.icon)}</div>
@@ -464,7 +488,7 @@ class HomePulseEditor extends HTMLElement {
       const number = (key, label, value, min = 0, max = 64, slider = false, unit = 'px') => {
         // Light rows and tiles use different icon sizes and minimum heights by default.
         const auto = (all || group) && (key === 'min_height' || key === 'icon_size') && style[key] == null;
-        const current = esc(style[key] ?? value);
+        const current = units(style[key],value,min,max);
         const bounds = `min="${min}" max="${max}"`;
         const input = `<input type="number" ${bounds} value="${auto ? '' : current}" placeholder="Auto"
           name="style.${key}" aria-label="${label} (${unit})">`;
@@ -479,9 +503,11 @@ class HomePulseEditor extends HTMLElement {
       if (key === 'copy') return `<div class="tools">${all ? '' : button('copy-style',t('Kopiér stil','Copy style')) +
           button('paste-style',t('Indsæt stil','Paste style'), !this.clipboard)}
           ${button('reset-style',all ? t('Nulstil globale værdier','Reset global settings') : t('Nulstil','Reset'))}</div>`;
-      if (key === 'sizes') return `${number('name_size', t('Knapnavn','Button name'), 13, 9, 36, true)}
-        ${number('secondary_size', t('Sekundær tekst','Secondary text'), 12, 9, 36, true)}
-        ${number('icon_size', t('Ikon','Icon'), light ? 18 : 22, 12, 96, true)}`;
+      if (key === 'sizes') return `${number('name_size', t('Knapnavn','Button name'), 13, ...hpTextRange, true)}
+        ${number('secondary_size', t('Sekundær tekst','Secondary text'), 12, ...hpTextRange, true)}
+        ${number('icon_size', t('Ikon','Icon'), light ? 18 : 22, ...hpIconRange, true)}
+        <small>${t(`Tekst op til ${hpTextRange[1]} px og ikoner op til ${hpIconRange[1]} px. Ikonet tilpasses knappens bredde.`,
+          `Text up to ${hpTextRange[1]} px and icons up to ${hpIconRange[1]} px. Icons scale down to fit the button.`)}</small>`;
       if (key === 'colors') return `<div class="three">
           ${color('name_color',t('Knapnavn','Name'),this.lightTheme?'#202e3a':'#e9eef4')}
           ${color('secondary_color',t('Sekundær','Secondary'),this.lightTheme?'#586978':'#9ca6b2')}
@@ -490,7 +516,9 @@ class HomePulseEditor extends HTMLElement {
       if (key === 'rules') return `<homepulse-colors></homepulse-colors>`;
       if (key === 'background') return `<div class="tile-background">
           ${backgroundPicker('style.background_color',style.background_color,reset('background_color',t('Farve','Colour')))}
-          ${number('background_opacity',t('Opacitet (%)','Opacity (%)'),this.tileOpacity(style),0,100,true,'%')}
+          ${number('background_opacity',t('Opacitet (%)','Opacity (%)'),hpBackground(style).opacity,0,100,true,'%')}
+          <small>${t('Under 100 % skinner kortets baggrund igennem.',
+            'Below 100%, the card background shows through.')}</small>
           ${button('reset-background',all ? resetBackground : resetLabel)}
         </div>`;
       if (key === 'slider') return `${number('slider_height',t('Tykkelse i px','Thickness in px'),11,2,24,true)}
@@ -558,7 +586,7 @@ class HomePulseEditor extends HTMLElement {
       colors.setContext({
         owner, parents:owner===config ? [] : owner===g ? [config] : [config,g],
         items:owner===config ? config.groups.flatMap(group=>group.items) : owner===g ? g.items : [item],
-        states:this._hass?.states || {}, language:this.language
+        states:this._hass?.states || {}, language:this.language, iconSize:this.effectiveStyle.icon_size
       });
     }
     if (selector) root.querySelector(selector)?.focus({preventScroll:true});
@@ -606,11 +634,12 @@ class HomePulseEditor extends HTMLElement {
     if (path === 'group.show_title') value = value === '' ? undefined : value === 'true';
     if (field.type === 'number' || field.type === 'range') {
       if (value === '') {
-        if (!final) return;
+        if (!final && (path !== 'group.columns' || field.validity.badInput)) return;
         value = path === 'height' || path === 'width' ? 'auto' : undefined;
       } else {
         if (!final && !field.validity.valid) return;
-        value = Math.max(Number(field.min), Math.min(Number(field.max), Math.round(Number(value))));
+        const max = field.max === '' ? Number.MAX_SAFE_INTEGER : Number(field.max);
+        value = Math.max(Number(field.min), Math.min(max, Math.round(Number(value))));
         if (final) field.value = value;
       }
       const pair = root.querySelector(field.dataset.scale ? `[name="${path}"]` : `[data-scale="${path}"]`);
@@ -650,7 +679,6 @@ class HomePulseEditor extends HTMLElement {
         return this.commit(true);
       }
       settings[key] = value;
-      if (path === 'style.background_color') this.syncTileOpacity();
       if (scope === 'style') root.querySelector(`[data-cmd="reset-${key}"]`).disabled = false;
       return this.commit();
     }
@@ -666,7 +694,7 @@ class HomePulseEditor extends HTMLElement {
       root.querySelector('.back span').textContent = path === 'group.title'
         ? this.groupLabel(this.group, this.g) : this.itemLabel(this.item, this.i);
     }
-    if (path === 'group_gap' || path === 'group.gap_after') {
+    if (path === 'group_gap' || path === 'group.gap_after' || path === 'group.columns') {
       root.querySelector(`[data-cmd="clear-${path}"]`).disabled = value === undefined;
     }
     if (path === 'icon') {
@@ -697,6 +725,10 @@ class HomePulseEditor extends HTMLElement {
     }
     if (cmd === 'clear-margins') {
       delete this.config.card_margin;
+      return this.commit(true);
+    }
+    if (cmd === 'clear-group.columns') {
+      delete this.group.columns;
       return this.commit(true);
     }
     if (cmd === 'clear-group_gap' || cmd === 'clear-group.gap_after') {
@@ -733,13 +765,21 @@ class HomePulseEditor extends HTMLElement {
       if (owner.style && !Object.keys(owner.style).length) delete owner.style;
       return this.commit(true);
     }
-    if (cmd === 'cancel-remove') return this.render();
+    if (cmd === 'cancel-remove') {
+      this.render();
+      this.shadowRoot.querySelector(`[data-cmd="remove-${this.styleScope}"]`)?.focus();
+      return;
+    }
     if (cmd.startsWith('remove-')) {
-      const question = cmd === 'remove-group'
-        ? this.tr('Fjern gruppen og alle dens knapper?', 'Remove this group and all its buttons?')
-        : this.tr('Fjern knappen?', 'Remove this button?');
+      const group = cmd === 'remove-group';
+      const name = group ? this.groupLabel(this.group,this.g) : this.itemLabel(this.item,this.i);
+      const question = group
+        ? this.tr(`Fjern gruppen “${name}” og alle dens knapper?`, `Remove the group “${name}” and all its buttons?`)
+        : this.tr(`Fjern knappen “${name}”?`, `Remove the button “${name}”?`);
       const status = this.shadowRoot.getElementById('status');
-      status.innerHTML = `<div>${question}</div><div class="tools">
+      // Keep confirmation next to the shortcut in long menus.
+      this.shadowRoot.querySelector('.quick-remove')?.replaceWith(status);
+      status.innerHTML = `<div>${esc(question)}</div><div class="tools">
         <button type="button" data-cmd="cancel-remove">${this.tr('Annuller','Cancel')}</button>
         <button type="button" class="danger" data-cmd="delete-${cmd.slice(7)}">${this.tr('Fjern','Remove')}</button></div>`;
       status.querySelector('button').focus();
@@ -782,7 +822,7 @@ class HomePulseEditor extends HTMLElement {
     if (!file) return;
     input.value = '';
     try {
-      const image = await hpReadIcon(file,this.tr.bind(this));
+      const image = await hpReadIcon(file,this.tr.bind(this),this.effectiveStyle.icon_size);
       if (!input.isConnected || selected !== this.item) return;
       selected.icon = image;
       this.commit(true);
@@ -827,6 +867,10 @@ class HomePulseEditor extends HTMLElement {
     button:not(:disabled):hover,button[aria-pressed=true],.tabs button[aria-pressed=true]{color:var(--link);background:var(--chosen)}
     button[aria-pressed=true]{border-color:var(--link)}
     .danger,.error,textarea:invalid{color:var(--danger)}
+    .quick-remove{display:flex;align-items:center;justify-content:center;gap:7px;min-height:42px;
+      background:#b3303d;color:#fff;border-color:transparent}
+    button.quick-remove:not(:disabled):hover{background:#9e2431;color:#fff}
+    button.danger:not(.quick-remove):not(:disabled):hover{color:var(--danger);background:color-mix(in srgb,var(--danger) 14%,var(--field))}
     :focus-visible{outline:2px solid var(--link);outline-offset:1px}
     .two,.three,.four,.secondary,.tabs,.tools,.manage,.icon-line,.scale,.line,.check,.property{display:grid;gap:8px;align-items:end}
     .gap-field{display:grid;grid-template-columns:1fr auto;align-items:end;gap:8px}
@@ -875,8 +919,7 @@ class HomePulseEditor extends HTMLElement {
     .kicker{font-size:12px;font-weight:650;line-height:1.5;color:var(--sub);padding-inline-start:2px}
     .groupblock{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
     .titlebar button,.subtop,.leaf,.folder button,.back,.stitle{display:flex;align-items:center;justify-content:center;gap:7px}
-    .add,.back,.subtop{color:var(--link)}
-    .titlebar .add{padding:6px 12px;border-color:transparent;background:var(--chosen)}
+    .back,.subtop{color:var(--link)}
     .subtop,.back{justify-content:flex-start}
     .back{background:none;border:none;padding:0 6px;min-height:30px;font-weight:600;justify-self:start;margin-left:-3px}
     .subtop{padding:11px 12px;text-align:left;background:var(--surface)}
@@ -908,7 +951,13 @@ class HomePulseEditor extends HTMLElement {
     .leaves:before{content:'';position:absolute;left:0;top:0;bottom:19px;width:1px;background:var(--edge)}
     .leaf{position:relative;background:transparent;border:0;text-align:left;gap:10px;padding:7px 8px;min-height:38px;width:100%}
     .leaf:before{content:'';position:absolute;left:-17px;top:50%;width:14px;height:1px;background:var(--edge)}
-    .goto>ha-icon:first-child,.leaf>ha-icon:first-child,.identity>ha-icon,.stitle ha-icon{color:var(--link)}
+    .goto>ha-icon:first-child,.leaf:not(.add)>ha-icon:first-child,.identity>ha-icon,.stitle ha-icon{color:var(--link)}
+    button.add{width:fit-content;gap:6px;padding:8px 14px;border:0;font-weight:650;
+      background:light-dark(#1167a4,#86caff);color:light-dark(#fff,#092840)}
+    button.add:not(:disabled):hover{background:light-dark(#0a558c,#abd9ff);color:light-dark(#fff,#092840)}
+    button.add:focus-visible{outline:2px solid currentColor;outline-offset:-4px}
+    .add ha-icon{--mdc-icon-size:20px;width:20px;height:20px}
+    .leaf.add{margin:5px 0 10px}
     .stitle{justify-content:flex-start;font-size:16px;gap:9px;letter-spacing:-.3px}
     .stitle ha-icon{height:20px;width:20px}
     .identity{gap:11px;padding:3px 1px}
@@ -917,6 +966,7 @@ class HomePulseEditor extends HTMLElement {
     .identity strong{font-size:17px;letter-spacing:-.45px;font-weight:640}
     .identity strong b{margin-inline:2px;color:var(--sub);font-weight:400}
     @container editor (max-width:395px){
+      .area[data-fields=layout] .two{grid-template-columns:1fr}
       .folder button:last-child span{display:none}
       .folder button:first-child{gap:6px}
 

@@ -32,14 +32,16 @@
       {
         "title": "Vanding og ventilation",
         "layout": "tiles",
-        "columns": 4,
-        "style": {"icon_color": "#81caff", "secondary_color": "#a7d8ff", "min_height": 92},
+        "columns": 6,
+        "style": {"icon_color": "#81caff", "secondary_color": "#a7d8ff", "name_size": 11, "secondary_size": 12, "icon_size": 20, "min_height": 82},
         "items": [
           {"kind": "button", "entity": "sensor.demo_tank", "name": "Regnvand", "icon": "mdi:water", "style": {"thresholds": [
             {"min": 0, "icon_source": "mdi:water-alert", "icon": "#ffc374"},
             {"min": 150, "icon_source": "mdi:water-check", "icon": "#81caff"}
           ]}},
           {"kind": "button", "entity": "sensor.demo_next_cycle", "name": "Vanding", "icon": "mdi:watering-can"},
+          {"kind": "button", "entity": "sensor.demo_today", "name": "Brugt i dag", "icon": "mdi:water-outline"},
+          {"kind": "button", "entity": "sensor.demo_wind", "name": "Vind", "icon": "mdi:weather-windy", "style": {"icon_color": "#99dfb5", "secondary_color": "#99dfb5"}},
           {"kind": "button", "entity": "sensor.demo_skylight", "name": "Tagvindue", "icon": "mdi:window-open-variant", "style": {"icon_color": "#99dfb5", "secondary_color": "#99dfb5"}},
           {"kind": "button", "entity": "switch.demo_fan", "name": "Ventilator", "icon": "mdi:fan", "tap_action": {"action": "toggle"}, "style": {"state_colors": [
             {"state": "on", "label": "Kører", "icon_source": "mdi:fan", "text": "#99dfb5", "icon": "#99dfb5"},
@@ -58,6 +60,8 @@
     "light.demo_lemon": {"state": "on", "attributes": {"brightness": 79}},
     "sensor.demo_tank": {"state": "248", "attributes": {"unit_of_measurement": "L"}},
     "sensor.demo_next_cycle": {"state": "Kl. 18.30"},
+    "sensor.demo_today": {"state": "8.5", "attributes": {"unit_of_measurement": "L"}},
+    "sensor.demo_wind": {"state": "3.2", "attributes": {"unit_of_measurement": "m/s"}},
     "sensor.demo_skylight": {"state": "Åbent"},
     "switch.demo_fan": {"state": "on"}
   }
