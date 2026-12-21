@@ -25,13 +25,64 @@ test.beforeEach(async ({ page }) => {
   await expect(editor(page)).toBeVisible();
 });
 
+test('New and reattached HA editors start collapsed even with hidden group headings', async ({page}) => {
+  const result = await card(page).evaluate(c => {
+    const config = structuredClone(c.cfg);
+    config.show_group_titles = false;
+    for (const group of config.groups) group.show_title = false;
+    const editor = c.constructor.getConfigElement();
+    let changes = 0;
+    editor.addEventListener('config-changed', () => changes++);
+    editor.hass = c.hass;
+    editor.setConfig(config);
+    document.body.append(editor);
+    const root = editor.shadowRoot;
+    const closed = () => root.querySelectorAll('[data-go="fold"][aria-expanded="false"]').length;
+    const initial = closed();
+    root.querySelector('[data-go="fold"]').click();
+    editor.setConfig(structuredClone(config));
+    editor.hass = {...c.hass};
+    const open = root.querySelector('[data-go="fold"][aria-expanded="true"]')?.dataset.g;
+    editor.remove();
+    document.body.append(editor);
+    const reopened = closed();
+    editor.remove();
+    return {initial,open,reopened,changes};
+  });
+  const count = await card(page).evaluate(c => c.cfg.groups.length);
+  expect(result).toEqual({initial:count,open:'0',reopened:count,changes:0});
+});
+
+test('Returning to edit starts at the collapsed tree and preserves saved changes', async ({page}) => {
+  const root = editor(page);
+  const count = await card(page).evaluate(c => c.cfg.groups.length);
+  const collapsed = async () => {
+    await expect(root.locator('[data-go="fold"][aria-expanded="false"]')).toHaveCount(count);
+    await expect(root.locator('[data-go="item"], [data-cmd="add-item"]')).toHaveCount(0);
+    await expect(card(page).locator('.tile.selected')).toHaveCount(0);
+    await expect(control(page,'1:0')).toBeVisible();
+  };
+  await collapsed();
+  await openPanel(page,'item','item');
+  await field(page,'name').fill('Nyt lys');
+  await page.locator('#run').click();
+  await page.locator('#edit').click();
+  await collapsed();
+  await root.locator('[data-go="fold"][data-g="1"]').click();
+  await expect(root.locator('[data-go="item"][data-g="1"]').first()).toHaveText('Nyt lys');
+  await page.reload();
+  await page.locator('#edit').click();
+  await collapsed();
+  await expect(control(page,'1:0')).toContainText('Nyt lys');
+});
+
 test('Tree folders separate group settings from their buttons and preserve the selected branch', async ({page}) => {
   const root = editor(page);
   const group = root.locator('[data-go="fold"][data-g="2"]');
   const child = root.locator('[data-go="item"][data-g="2"][data-i="0"]');
   const before = await card(page).evaluate(c => c.cfg);
   await expect(root.locator('[data-go="fold"]')).toHaveCount(before.groups.length);
-  if (await group.getAttribute('aria-expanded') === 'true') await group.click();
+  await expect(group).toHaveAttribute('aria-expanded','false');
   await expect(child).toBeHidden();
   await group.press('Enter');
   await expect(group).toHaveAttribute('aria-expanded','true');
@@ -319,6 +370,7 @@ test('Group styles inherit only global defaults and preserve button overrides on
 test('Both add actions stay distinct and readable on a narrow tree in either theme', async ({page}) => {
   await page.setViewportSize({width:320,height:750});
   const root=editor(page);
+  await root.locator('[data-go="fold"][data-g="1"]').click();
   for (const theme of ['light','dark']) {
     await root.evaluate((el,theme)=>el.setConfig({...el.config,theme}),theme);
     const buttons=root.locator('[data-cmd="add-group"], [data-cmd="add-item"]');

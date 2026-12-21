@@ -42,14 +42,13 @@ if(process.argv.includes('--check')){
       editor.setConfig(config);
       frame.append(el,editor);
       document.body.prepend(frame);
-      editor.shadowRoot.querySelector('[data-go="fold"][data-g="1"]').click();
-      editor.shadowRoot.activeElement?.blur();
     },showcase);
     assert.equal(await card.locator('[data-item]').count(),items.length);
     assert.ok(await card.locator('ha-icon').evaluateAll(icons=>icons.every(icon=>HP_ICONS[icon.icon])),
       'A showcase icon is missing from the offline build.');
     const editor=page.locator('#example homepulse-card-editor');
-    assert.equal(await editor.locator('[data-go="item"]').count(),showcase.config.groups[1].items.length);
+    assert.equal(await editor.locator('[data-go="fold"][aria-expanded="false"]').count(),showcase.config.groups.length);
+    assert.equal(await editor.locator('[data-go="item"]').count(),0);
     assert.ok(await editor.locator('ha-icon').evaluateAll(icons=>icons.every(icon=>HP_ICONS[icon.icon])));
     await page.evaluate(()=>document.fonts.ready);
     await page.locator('#example').screenshot({path:png,animations:'disabled',omitBackground:true});

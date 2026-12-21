@@ -254,6 +254,10 @@
     code.value=serialize();yamlDirty=false;feedback('');
   }
   function switchMode(next){
+    if(next==='run' && mode!=='run'){
+      selected=null;
+      editor.resetNavigation();
+    }
     mode=next;
     for(const id of ['run','edit','config']){
       $('#'+id).setAttribute('aria-pressed',String(next===id));
