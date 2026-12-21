@@ -129,7 +129,7 @@ class HomePulseColorEditor extends HTMLElement {
       <div class="source">
         <button type="button" data-pick aria-expanded="false" aria-label="${name} · ${t('Vælg ikon','Choose icon')}">
           <span class="preview" aria-hidden="true"></span>${t('Ikon','Icon')}</button>
-        <input data-icon-source aria-label="${name} · ${t('Ikon eller lokal sti','Icon or local path')}" spellcheck="false" autocomplete="off">
+        <input data-icon-source title="${hpIconPathHelp(t)}" aria-label="${name} · ${t('Ikon eller lokal sti','Icon or local path')}" spellcheck="false" autocomplete="off">
         <button type="button" data-upload title="${hpIconHelp(t)}" aria-label="${name} · ${t('Upload billede','Upload image')}">${t('Billede','Image')}</button>
         <input hidden type="file" accept="${hpIconAccept}">
         <button type="button" data-reset-icon aria-label="${t('Nulstil ikon','Reset icon')} · ${name}" title="${t('Nulstil ikon','Reset icon')}">↺</button>
@@ -260,7 +260,7 @@ class HomePulseColorEditor extends HTMLElement {
       if (!final) return;
       const value=input.value.trim();
       if (value && !hpIconType(value)) {
-        error.textContent=this.t('Brug fx mdi:lamp eller /local/lampe.png.','Use e.g. mdi:lamp or /local/lamp.png.');
+        error.textContent=hpIconPathHelp(this.t);
         return;
       }
       if (value || this.info(row).rule?.icon_source) this.save(row,'icon_source',value);

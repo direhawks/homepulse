@@ -6,7 +6,7 @@ A Home Assistant dashboard card for controlling lights and devices and checking 
 
 *A fictional greenhouse using simulated readings. See the [example configuration](demo/showcase.json).*
 
-<!-- preview-digest: fcc4e743fcb68332fa2cab61930e759e2fdec7df47780239e2a3d5b2e901a274 -->
+<!-- preview-digest: bf2fa9b8561e162e0222c72fec7b405ea1c5c44a226401909ba577d502e39217 -->
 
 ## Installation
 
@@ -26,7 +26,12 @@ Each button inherits settings from its group, then the card. Use ↺ to reset a 
 
 **States and thresholds** lets you set display text (`label`), an icon (`icon_source`), icon tint (`icon`) and text colour (`text`) independently. Use `On · {value}` to keep a light's brightness visible. The underlying HA state stays unchanged. The highest matching numeric minimum wins for each field.
 
-Pick an icon, enter an HA icon name or `/local/` path, or upload a PNG, JPEG, GIF, SVG or WebP up to 4 MB. GIFs and self-contained, script-free SVGs retain animation. For a fan that only spins when on, set a still button icon and an animated `icon_source` for `on`.
+Pick an icon, enter an HA icon name or upload a PNG, JPEG, GIF, SVG or WebP up to 4 MB. GIFs and self-contained, script-free SVGs retain animation. For a fan that only spins when on, set a still button icon and an animated `icon_source` for `on`.
+
+Paste a path into **Icon or local path** or use it in YAML for a button's `icon` or a rule's `icon_source`. The offline demo uses placeholders for files hosted by HA.
+
+- **Local files** · `/config/www/icons/fan.gif`, `www/icons/fan.gif` and `/local/icons/fan.gif` load the same file. Home Assistant [serves files in www publicly](https://www.home-assistant.io/integrations/http/#hosting-files).
+- **[AffaldDK](https://github.com/briis/affalddk)** · With the integration installed, use its image paths directly, e.g. `/affalddk/img/restaffaldmadaffald.svg`.
 
 **Card background** controls the area around the buttons and defaults to the EcoPulse gradient. Buttons and light rows have their own opaque fill in each theme. Under **Button background and opacity**, use 100% to keep the colour independent or lower it to let the card show through. Resetting the card background leaves button settings alone.
 

@@ -17,6 +17,8 @@ function hpIconPalette(selected) {
 
 const hpIconFormats = {png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',svg:'image/svg+xml',webp:'image/webp'};
 const hpIconAccept = [...new Set(Object.values(hpIconFormats))].join(',');
+const hpIconPathHelp = t=>t('Brug et HA-ikon eller en sti under /local/, /config/www/ eller /affalddk/img/.',
+  'Use an HA icon or a path under /local/, /config/www/ or /affalddk/img/.');
 const hpIconHelp = t=>t('PNG, JPG, GIF, SVG eller WebP · maks. 4 MB','PNG, JPG, GIF, SVG or WebP · max. 4 MB');
 
 async function hpReadIcon(file,t,iconSize) {
@@ -451,7 +453,7 @@ class HomePulseEditor extends HTMLElement {
           ${image ? button('clear-icon',t('Fjern','Remove'),false,'danger') : ''}
         </div>
         <input hidden type="file" id="file" accept="${hpIconAccept}">
-        <small>${hpIconHelp(t)}</small>
+        <small>${hpIconPathHelp(t)}<br>${hpIconHelp(t)}</small>
         <datalist id="icons">${hpIcons.map(icon => opt(icon, '', '')).join('')}</datalist>
         <details><summary>${t('Vælg ikon','Choose icon')}</summary>
           <div class="palette">${hpIconPalette(item.icon)}</div>

@@ -206,8 +206,13 @@
     showSample();
     $('#dimensions').textContent=w+' × '+h+' px'+(Number(cfg.width)>w+1?' · tilpasset':'');
   });
+  // Use placeholders for HA-hosted files while preserving the original paths in YAML.
+  function previewIcon(source,fallback='mdi:image-outline') {
+    if (typeof source!=='string') return source;
+    if (source.startsWith('/affalddk/img/')) return 'mdi:recycle';
+    return /^(?:\/local|\/?(?:config\/)?www)\//i.test(source) ? fallback : source;
+  }
   function render(updateEditor=true) {
-    // Keep /local paths in the YAML, but never access the HA host from the demo.
     const preview=structuredClone(cfg);
     const items=preview.groups.flatMap(g=>g.items);
     for (const owner of [preview,...preview.groups,...items]) {
@@ -215,14 +220,12 @@
         const rules=owner.style?.[key];
         if (!Array.isArray(rules)) continue;
         for (const rule of rules) {
-          if (/^\/local\//i.test(rule?.icon_source)) rule.icon_source='mdi:image-outline';
+          if (rule?.icon_source) rule.icon_source=previewIcon(rule.icon_source);
         }
       }
     }
     for(const item of items) {
-      if(String(item.icon||'').startsWith('/local/')) {
-        item.icon=({game:'mdi:cube-outline',log:'mdi:file-document-outline'})[item.kind] || '';
-      }
+      if (item.icon) item.icon=previewIcon(item.icon,({game:'mdi:cube-outline',log:'mdi:file-document-outline'})[item.kind] || '');
     }
     card.setConfig(preview);
     if(updateEditor)editor.setConfig(cfg);
