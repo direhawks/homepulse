@@ -7,6 +7,17 @@
     "style": {"name_size": 13, "secondary_size": 13, "icon_size": 24, "radius": 12},
     "groups": [
       {
+        "title": "Verdensur",
+        "show_title": false,
+        "show_border": false,
+        "style": {"background_opacity": 0, "padding": 4},
+        "items": [
+          {"kind": "clock", "clock": {"time_zone": "Europe/Amsterdam", "font": "rounded",
+            "time_size": 52, "date_size": 17, "date_color": "#e9eef4", "location_size": 15, "location_color": "#99dfb5",
+            "locations": [{"time_zone": "Asia/Tokyo"}]}}
+        ]
+      },
+      {
         "title": "Orangeriet",
         "layout": "tiles",
         "columns": 3,

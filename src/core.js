@@ -12,7 +12,7 @@ function hpWidthPercent(value) {
 }
 
 // Keep the original item keys and copy only explicit choices, including false.
-const hpVisibilityKeys = ['show_name','show_primary','show_secondary','show_secondary2','show_volume_state','show_volume_level'];
+const hpVisibilityKeys = ['show_name','show_primary','show_secondary','show_secondary2','show_volume_state','show_volume_level','show_border'];
 function hpVisibility(...owners) {
   const result = {};
   for (const owner of owners) {
@@ -452,7 +452,7 @@ function hpPopupPath(raw) {
 
 function getAction(item, gesture) {
   if (item[gesture]) return item[gesture];
-  if (item.kind==='volume') return {action:'none'};
+  if (item.kind==='volume' || item.kind==='clock') return {action:'none'};
   if (gesture === 'tap_action') {
     return {action: ['light', 'camera'].includes(item.kind) ? 'toggle' : 'more-info'};
   }

@@ -1,18 +1,36 @@
 # HomePulse
 
-A Home Assistant dashboard card for lights, speakers, switches and sensors. Drag a slider to dim the lights or adjust the volume as you move.
+A Home Assistant dashboard card for lights, speakers, clocks, switches and sensors. Drag a slider to dim the lights or adjust the volume as you move.
 
 <img src="assets/homepulse.png" width="916" alt="HomePulse greenhouse dashboard alongside its expandable group tree">
 
-*A fictional greenhouse with grow lights, sensor readings and a speaker. See the [example configuration](demo/showcase.json).*
+*A fictional greenhouse with a world clock, grow lights, sensor readings and a speaker. See the [example configuration](demo/showcase.json).*
 
-<!-- preview-digest: 8ce0bfa8957c8b7c7effee27b9a1d4d3f8be12f01637074dd3258ddb65367547 -->
+<!-- preview-digest: b54d137a4bf9c33769600ff80a24ed265af2d143702e80e82de7ea641e3c7c50 -->
 
 ## Installation
 
 Add `direhawks/homepulse` to HACS as a custom Dashboard repository, install HomePulse and refresh Home Assistant. For manual installation, copy [homepulse-card.js](https://github.com/direhawks/homepulse/releases/latest/download/homepulse-card.js) to `/config/www/` and register `/local/homepulse-card.js` as a JavaScript module.
 
 Add **HomePulse** in the dashboard editor. Leave width and height on Auto to fit the Masonry column or set a width in pixels or percent, e.g. `width: "75%"`. The editor supports English and Danish.
+
+## World clocks
+
+Add a button, choose **Clock** and open **Clock and time zones**. No entity is required. Leave the primary zone blank to follow Home Assistant. Choose one of six faces, 12 or 24 hours, optional seconds, a Danish or English date and up to three named locations. The time, date and locations have separate sizes and colours.
+
+```yaml
+type: custom:homepulse-card
+language: en
+groups:
+  - items:
+      - kind: clock
+        clock:
+          font: rounded
+          locations:
+            - time_zone: Asia/Tokyo
+            - time_zone: America/New_York
+              name: Studio
+```
 
 ## Open a local page
 
@@ -63,7 +81,7 @@ groups:
 ## Edit the card
 
 - **Card and defaults** sets the theme, size, margins, group headings, spacing and default button style.
-- Under **Card settings** or **Shape, spacing and margins**, adjust the four **Outer card margins** independently from 0 to 64 px. **Bottom** adds to the dashboard gap before the next card. All default to 0. **Inner spacing** (`card_margin`) stays inside the card. Button margins have their own sliders for the whole card, a group or a button.
+- Under **Card settings** or **Shape, spacing and margins**, adjust the four **Outer card margins** independently from 0 to 64 px. **Bottom** adds to the dashboard gap before the next card. All default to 0. The four **Inner card margins** (`card_margin`) have separate 0–64 px sliders and resets. Button margins have their own sliders for the whole card, a group or a button.
 - The editor opens with all groups collapsed. Select a group name to see its buttons or **Edit** to change the group's settings. The dashboard layout stays unchanged.
 - Under **Layout and spacing**, set **Columns** to a fixed number for tiles or light rows, including half-width groups. Existing YAML such as `columns: 6` now keeps six columns at every width. Select **Auto** or omit `columns` for a responsive layout.
 - Expand a group to add or edit a button, change its icon, show two extra readings or assign tap, hold, double-tap and icon actions.
@@ -84,7 +102,7 @@ Paste a path into **Icon or local path** or use it in YAML for a button's `icon`
 - **Local files** · `/config/www/icons/fan.gif`, `www/icons/fan.gif` and `/local/icons/fan.gif` load the same file. Home Assistant [serves files in www publicly](https://www.home-assistant.io/integrations/http/#hosting-files).
 - **[AffaldDK](https://github.com/briis/affalddk)** · With the integration installed, use its image paths directly, e.g. `/affalddk/img/restaffaldmadaffald.svg`.
 
-**Card background** controls the area around the buttons and defaults to the EcoPulse gradient. Buttons and light rows have their own opaque fill in each theme. Under **Button background and opacity**, use 100% to keep the colour independent or lower it to let the card show through. Resetting the card background leaves button settings alone.
+**Card background** controls the area around the buttons and defaults to the EcoPulse gradient. Buttons and light rows have their own opaque fill in each theme. Under **Button background and opacity**, use 100% to keep the colour independent or lower it to let the card show through. Turn off **Show border** (`show_border: false`) for all buttons, a group or a single button. An individual setting takes precedence over its group. The card outline and shadow have their own switch under **Card background** (`show_card_border: false`).
 
 **Light slider and fade** controls thickness, fill, track and thumb. HomePulse requests a 100 ms fade on lights with [transition support](https://developers.home-assistant.io/docs/core/entity/light/). Set the fade to 0 to leave timing to the integration.
 
