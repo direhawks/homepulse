@@ -6,7 +6,7 @@ A Home Assistant dashboard card for controlling lights and devices and checking 
 
 *A fictional greenhouse using simulated readings. Each grow light shows the measured light level and soil moisture. The two colours change independently. See the [example configuration](demo/showcase.json).*
 
-<!-- preview-digest: c449626875f91f22a9f7f5f2cd4d38202b2baa09815a822b7065b0f6d708f44d -->
+<!-- preview-digest: c6390578f83bf1f139bf0df280f3af39fcebb50832a34eaff5e5e39667cad155 -->
 
 ## Installation
 
@@ -17,7 +17,7 @@ Add **HomePulse** in the dashboard editor. Leave width and height on Auto to fit
 ## Edit the card
 
 - **Card and defaults** sets the theme, size, margins, group headings, spacing and default button style.
-- **Edit** beside a group opens its name, visibility, layout and style. Hidden groups remain accessible in the editor.
+- The editor opens with all groups collapsed. Select a group name to see its buttons or **Edit** to change the group's settings. The dashboard layout stays unchanged.
 - Under **Layout and spacing**, set **Columns** to a fixed number for tiles or light rows, including half-width groups. Existing YAML such as `columns: 6` now keeps six columns at every width. Select **Auto** or omit `columns` for a responsive layout.
 - Expand a group to add or edit a button, change its icon, show two extra readings or assign tap, hold, double-tap and icon actions.
 - **Status visibility** controls the primary status and two secondary readings separately on the card, group or button. Set `show_primary`, `show_secondary` or `show_secondary2` directly on that level. All default to on. Hidden readings still drive icons, rules and actions.

@@ -64,10 +64,7 @@ class HomePulseEditor extends HTMLElement {
   constructor() {
     super();
     const root = this.attachShadow({mode: 'open'});
-    this.g = this.i = 0;
-    this.styleScope = null;
-    this.panel = null;
-    this.gesture = 'tap_action';
+    this.resetNavigation();
     root.addEventListener('click', e => {
       const button = e.target.closest('button');
       if (button && !button.disabled) this.command(button.dataset);
@@ -82,6 +79,20 @@ class HomePulseEditor extends HTMLElement {
     root.addEventListener('change', e => this.update(e.target, true));
     root.addEventListener('hp-colors-changed', () => this.commit());
     root.addEventListener('submit', e => e.preventDefault());
+  }
+
+  resetNavigation() {
+    this.g = this.i = 0;
+    this.expanded = -1;
+    this.styleScope = this.panel = null;
+    this.gesture = 'tap_action';
+    if (this.config) this.render();
+  }
+
+  connectedCallback() {
+    // A host can reopen the same editor. Config and state updates within a
+    // session must leave the active folder and focused input alone.
+    if (this.expanded !== -1 || this.styleScope) this.resetNavigation();
   }
 
   get group() { return this.config?.groups[this.g]; }
@@ -141,7 +152,6 @@ class HomePulseEditor extends HTMLElement {
     this.config = structuredClone(config);
     this.config.groups ??= [];
     for (const group of this.config.groups) group.items ??= [];
-    if (!this.signature) this.expanded = Math.max(0, this.config.groups.findIndex(group=>hpShowGroup(config,group)));
     if ((!this.group && this.styleScope === 'group') || (!this.item && this.styleScope === 'item')) {
       this.styleScope = this.panel = null;
     }

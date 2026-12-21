@@ -1,5 +1,9 @@
 # HomePulse
 
+## 1.3.7
+
+- The editor opens with all groups collapsed, including groups with hidden headings. The folder you select stays open while you edit. Dashboard groups and saved settings are unchanged.
+
 ## 1.3.6
 
 - Choose **Secondary 1** or **Secondary 2** in **States and thresholds** to colour each reading by its own Home Assistant state or numeric value. The highest matching minimum includes the boundary.
