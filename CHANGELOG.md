@@ -1,5 +1,10 @@
 # HomePulse
 
+## 1.5.1
+
+- Set the top, right, bottom and left margins around the card with sliders, number fields and individual resets. Each side defaults to 0 px and supports up to 64 px. Masonry accounts for the extra space.
+- Adjust button margins with sliders for the whole card, a group or an individual button. Existing button margins and inner card spacing are preserved.
+
 ## 1.5.0
 
 - Choose **Open in popup** for a tap, hold, double tap or icon tap. Open a local Home Assistant page above the current dashboard on the device you use. Set the title, width and height in the editor. No extra card or integration is required.

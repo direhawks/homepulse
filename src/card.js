@@ -56,6 +56,9 @@ function hpGap(config, group, fallback) {
   return units(group.gap_after,units(config.group_gap,fallback,0,96),0,96);
 }
 
+// The card's outside spacing is independent of inner card_margin and button styles.
+const hpOuterMargin = (config,side) => Math.round(units(config?.appearance?.['margin_'+side],0,0,64));
+
 // A number is an explicit grid. Missing or "auto" keeps the responsive layout.
 function hpFixedColumns(group) {
   const count = hpNumber(group.columns);
@@ -239,8 +242,9 @@ class HomePulseCard extends HTMLElement {
     if (group.style.getPropertyValue('--cols') !== String(count)) group.style.setProperty('--cols',count);
   }
   getCardSize() {
+    const gap = hpOuterMargin(this.cfg,'top') + hpOuterMargin(this.cfg,'bottom');
     const h = this.surface?.offsetHeight || hpNumber(this.cfg?.height);
-    if (h) return Math.max(1,Math.ceil(h/50));
+    if (h) return Math.max(1,Math.ceil((h+gap)/50));
     // HA can ask before the element has a parent or any measurable width.
     let rows = this.cfg && hpShowTitle(this.cfg) ? 1 : 0;
     for (const side of ['top','bottom']) rows += units(this.cfg?.card_margin?.[side],0,0,64) / 50;
@@ -253,7 +257,7 @@ class HomePulseCard extends HTMLElement {
       }));
       if (index < layout.length-1) rows += hpGap(this.cfg,this.cfg.groups[row.at(-1)],9)/50;
     }
-    return Math.max(1,Math.ceil(rows));
+    return Math.max(1,Math.ceil(rows+gap/50));
   }
   set hass(value) {
     const prev = this._hass?.states;
@@ -290,7 +294,9 @@ class HomePulseCard extends HTMLElement {
     this.lang = config.language==='en'?'en':'da';
     this.entries.clear();
     const style = document.createElement('style');
-    style.textContent = HP_CSS;
+    const margins = hpSides.map(side=>hpOuterMargin(config,side));
+    style.textContent = HP_CSS + (margins.some(Boolean)
+      ? ':host{box-sizing:border-box;padding:'+margins.join('px ')+'px}' : '');
     const surface = this.surface = document.createElement('ha-card');
     // Apply alpha to the fill alone. Gradient stops still follow live theme changes.
     const {color,opacity} = hpBackground(config);

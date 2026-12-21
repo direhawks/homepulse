@@ -6,7 +6,7 @@ A Home Assistant dashboard card for lights, speakers, switches and sensors. Drag
 
 *A fictional greenhouse with grow lights, sensor readings and a speaker. See the [example configuration](demo/showcase.json).*
 
-<!-- preview-digest: 18a0afe62ecd224b80a126b535039eca85cfb24b1d3a529744777a513651a6a9 -->
+<!-- preview-digest: 4be47fb79ec294aa230f38c746ab05d55484b724bf92031057227a853f23f1af -->
 
 ## Installation
 
@@ -63,6 +63,7 @@ groups:
 ## Edit the card
 
 - **Card and defaults** sets the theme, size, margins, group headings, spacing and default button style.
+- Under **Card settings** or **Shape, spacing and margins**, adjust the four **Outer card margins** independently from 0 to 64 px. **Bottom** adds to the dashboard gap before the next card. All default to 0. **Inner spacing** (`card_margin`) stays inside the card. Button margins have their own sliders for the whole card, a group or a button.
 - The editor opens with all groups collapsed. Select a group name to see its buttons or **Edit** to change the group's settings. The dashboard layout stays unchanged.
 - Under **Layout and spacing**, set **Columns** to a fixed number for tiles or light rows, including half-width groups. Existing YAML such as `columns: 6` now keeps six columns at every width. Select **Auto** or omit `columns` for a responsive layout.
 - Expand a group to add or edit a button, change its icon, show two extra readings or assign tap, hold, double-tap and icon actions.
@@ -92,6 +93,8 @@ Paste a path into **Icon or local path** or use it in YAML for a button's `icon`
 ```yaml
 type: custom:homepulse-card
 language: en
+appearance:
+  margin_bottom: 16
 group_gap: 12
 style:
   name_size: 14
