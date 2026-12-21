@@ -15,6 +15,18 @@
   }
   customElements.define('ha-icon',DemoIcon);
   const card=$('homepulse-card'), editor=$('homepulse-card-editor');
+  // Use the real dialog and its sizing, but never request a dashboard URL offline.
+  card.popupContent=path=>{
+    const body=document.createElement('div');
+    body.style.cssText='display:grid;place-content:center;text-align:center;padding:16px;flex:1;overflow:auto;overflow-wrap:anywhere';
+    const text=cfg.language==='en'?'Home Assistant would display this page here':'Home Assistant ville vise denne side her';
+    body.textContent=text;
+    const url=document.createElement('code');
+    url.style.cssText='margin-top:12px;color:var(--blue)';
+    url.textContent=path;
+    body.append(url);
+    return body;
+  };
   const base=HP_FIXTURE.config.groups.flatMap(group=>group.items);
   const byKind=(kind)=>base.filter(i=>i.kind===kind);
   const [alarm]=byKind('alarm'), [game]=byKind('game'), [printer]=byKind('printer');

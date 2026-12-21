@@ -6,13 +6,34 @@ A Home Assistant dashboard card for lights, speakers, switches and sensors. Drag
 
 *A fictional greenhouse with grow lights, sensor readings and a speaker. See the [example configuration](demo/showcase.json).*
 
-<!-- preview-digest: 15ccf488997eacc99570443d484dc541e524ae587bb02fac00c227b22f152eb6 -->
+<!-- preview-digest: 18a0afe62ecd224b80a126b535039eca85cfb24b1d3a529744777a513651a6a9 -->
 
 ## Installation
 
 Add `direhawks/homepulse` to HACS as a custom Dashboard repository, install HomePulse and refresh Home Assistant. For manual installation, copy [homepulse-card.js](https://github.com/direhawks/homepulse/releases/latest/download/homepulse-card.js) to `/config/www/` and register `/local/homepulse-card.js` as a JavaScript module.
 
 Add **HomePulse** in the dashboard editor. Leave width and height on Auto to fit the Masonry column or set a width in pixels or percent, e.g. `width: "75%"`. The editor supports English and Danish.
+
+## Open a local page
+
+Under **Tap actions**, select **Open in popup** and paste the path after your Home Assistant domain. The page must allow embedding. The popup opens only on the current screen and closes with the close button, Escape or a tap outside it. No extra card or Browser Mod setup is needed.
+
+This button uses its name as the window title. Width and height are percentages of the screen (20–100, default 80 × 90).
+
+```yaml
+type: custom:homepulse-card
+groups:
+  - items:
+      - kind: button
+        name: Garden
+        icon: mdi:flower
+        show_name: false
+        tap_action:
+          action: popup
+          url: /lovelace/garden
+          width: 80
+          height: 90
+```
 
 ## Speaker volume
 
@@ -45,7 +66,7 @@ groups:
 - The editor opens with all groups collapsed. Select a group name to see its buttons or **Edit** to change the group's settings. The dashboard layout stays unchanged.
 - Under **Layout and spacing**, set **Columns** to a fixed number for tiles or light rows, including half-width groups. Existing YAML such as `columns: 6` now keeps six columns at every width. Select **Auto** or omit `columns` for a responsive layout.
 - Expand a group to add or edit a button, change its icon, show two extra readings or assign tap, hold, double-tap and icon actions.
-- **Status visibility** controls the primary status and two secondary readings separately on the card, group or button. Set `show_primary`, `show_secondary` or `show_secondary2` directly on that level. All default to on. Hidden readings still drive icons, rules and actions.
+- **Name and status visibility** controls the button name and readings separately on the card, group or button. Set `show_name`, `show_primary`, `show_secondary` or `show_secondary2` directly on that level. All default to on. Hidden readings still drive icons, rules and actions.
 - **Base colours** sets a separate colour for each secondary entity via `style.secondary_entity_color` and `style.secondary2_entity_color`. Both fall back to the existing status text colour.
 - Use **Remove button** or **Remove group** at the bottom of its menu. Check the name before confirming. Removing a group also removes its buttons from the card.
 

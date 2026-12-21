@@ -303,7 +303,7 @@ class HomePulseEditor extends HTMLElement {
       actions: ['mdi:gesture-double-tap',t('Tryk og handlinger','Tap actions')],
       move: ['mdi:swap-vertical',t('Flyt, kopiér eller fjern knappen','Move, copy or remove button')],
       background: ['mdi:format-color-fill',t('Knapbaggrund og opacitet','Button background and opacity')],
-      visibility: ['mdi:eye-outline',t('Visning af status','Status visibility')],
+      visibility: ['mdi:eye-outline',t('Visning af navn og status','Name and status visibility')],
       sizes: ['mdi:format-size',t('Tekst- og ikonstørrelse','Text and icon sizes')],
       colors: ['mdi:palette-outline',t('Faste farver','Base colours')],
       rules: ['mdi:palette-swatch-outline',t('Tilstande og grænseværdier','States and thresholds')],
@@ -475,6 +475,7 @@ class HomePulseEditor extends HTMLElement {
         ${entity('entity', t('Primær entitet','Primary entity'), item.entity, item.kind==='volume'?'media_player.…':'light.…')}
         ${item.kind==='volume' ? `<small>${t('Vælg en media_player, der understøtter justering af lydstyrken.',
           'Choose a media_player that supports setting the volume.')}</small>` : ''}
+        ${showInfo('show_name',t('Vis knapnavn','Show button name'))}
         ${showInfo('show_primary',t('Vis primær status','Show primary status'))}
         <small>${item.kind==='printer'
           ? t('Skjul fx Slukket her. Printerstatus og resttid styres under Sekundære entiteter.',
@@ -532,6 +533,7 @@ class HomePulseEditor extends HTMLElement {
       const volume = !all && !group && item?.kind === 'volume';
       const style = this.effectiveStyle;
       if (key === 'visibility') return `
+        ${showInfo('show_name',t('Vis knapnavn','Show button name'))}
         ${showInfo('show_primary',t('Vis primær status','Show primary status'))}
         ${showInfo('show_secondary',t('Vis sekundær entitet 1','Show secondary entity 1'))}
         ${showInfo('show_secondary2',t('Vis sekundær entitet 2','Show secondary entity 2'))}
@@ -629,10 +631,20 @@ class HomePulseEditor extends HTMLElement {
       const choices = {
         'more-info':t('Vis oplysninger','More info'), toggle:t('Skift tilstand','Toggle'),
         'perform-action':t('Kør handling','Perform action'), navigate:t('Åbn side','Navigate'),
-        none:t('Ingen handling','No action')
+        popup:t('Åbn i popup','Open in popup'), none:t('Ingen handling','No action')
       };
       const json = (name, label) => `<label>${label}<textarea name="${key}.${name}" spellcheck="false"
         placeholder="{}" rows="2">${esc(action[name] ? JSON.stringify(action[name], null, 2) : '')}</textarea></label>`;
+      const popupSize = (name,label) => {
+        const {min,max} = hpPopupSize;
+        const size = Math.round(units(action[name],hpPopupSize[name],min,max));
+        const bounds = `min="${min}" max="${max}" value="${size}"`;
+        return `<div class="opacity">
+          <label for="popup-${name}">${label}</label>
+          <input type="range" id="popup-${name}" data-scale="${key}.${name}" ${bounds}>
+          <input type="number" name="${key}.${name}" aria-label="${label}" ${bounds}>
+        </div>`;
+      };
       const confirm = typeof action.confirmation === 'string' ? action.confirmation : action.confirmation?.text;
       return `${nav('gesture', key, {
           tap_action:t('Tryk','Tap'), hold_action:t('Hold inde','Hold'), double_tap_action:t('Dobbelttryk','Double tap'),icon_tap_action:t('Ikontryk','Icon tap')
@@ -641,6 +653,17 @@ class HomePulseEditor extends HTMLElement {
           {'':t('Standard','Default') + ' · ' + (choices[automatic?.action] || choices.none), ...choices}, action.action || '')}
         ${['toggle','more-info'].includes(action.action) ? entity(key + '.entity', t('Entitet','Entity'), action.entity, item.entity || 'Auto') : ''}
         ${action.action === 'navigate' ? field(key + '.navigation_path', t('Lokal sti','Local path'), action.navigation_path, 'placeholder="/lovelace/…"') : ''}
+        ${action.action === 'popup' ? `
+          ${field(key + '.url', t('Lokal sti','Local path'), action.url,
+            'required placeholder="/lovelace/…" autocomplete="off" spellcheck="false"')}
+          <small>${t('Kopiér den del af adressen, der står efter dit Home Assistant-domæne, inklusive første skråstreg.',
+            'Copy the path after your Home Assistant domain, including the first slash.')}</small>
+          ${field(key + '.title', t('Titel (valgfri)','Title (optional)'), action.title,
+            `placeholder="${esc(this.itemLabel(item,this.i))}"`)}
+          ${popupSize('width', t('Bredde (%)','Width (%)'))}
+          ${popupSize('height', t('Højde (%)','Height (%)'))}
+          <small>${t('Størrelsen følger skærmen på den enhed, du trykker på.',
+            'The popup is sized relative to the screen you tap on.')}</small>` : ''}
         ${action.action === 'perform-action' ? `
           ${field(key + '.perform_action', t('Handling eller script','Action or script'), action.perform_action, 'list="entities" data-entity placeholder="script.…"')}
           ${json('target',t('Mål (JSON)','Target (JSON)'))}${json('data','Data (JSON)')}` : ''}
@@ -718,6 +741,15 @@ class HomePulseEditor extends HTMLElement {
     }
     let value = field.value;
     if (field.type === 'checkbox') value = field.checked;
+    if (isAction && key === 'url') {
+      value = hpPopupPath(value);
+      const error = value ? '' : this.tr('Brug en lokal sti, der begynder med én skråstreg, fx /lovelace/lys.',
+        'Use a local path starting with one slash, e.g. /lovelace/lights.');
+      field.setCustomValidity(error);
+      this.message(error,!!error);
+      if (!value) return;
+      if (final) field.value = value;
+    }
     if (path === 'group.show_title') value = value === '' ? undefined : value === 'true';
     if (path === 'width') {
       const raw=value.trim(), percent=hpWidthPercent(raw);
@@ -751,6 +783,7 @@ class HomePulseEditor extends HTMLElement {
         if (final) field.value = value;
       }
       const pair = root.querySelector(field.dataset.scale ? `[name="${path}"]` : `[data-scale="${path}"]`);
+      if (isAction && value === undefined && pair) field.value = pair.value = hpPopupSize[key];
       if (pair && value !== undefined) pair.value = value;
     }
     if (field.tagName === 'TEXTAREA') {
@@ -799,7 +832,7 @@ class HomePulseEditor extends HTMLElement {
     const target = isCard ? this.config : scope === 'group' ? this.group
       : isAction ? this.item[scope] : this.item;
     const prop = key || scope;
-    if (value === undefined || (value === '' && prop !== 'title') || (key === 'confirmation' && !value)) {
+    if (value === undefined || (value === '' && (prop !== 'title' || isAction)) || (key === 'confirmation' && !value)) {
       delete target[prop];
     } else {
       target[prop] = value;

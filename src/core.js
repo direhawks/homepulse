@@ -12,7 +12,7 @@ function hpWidthPercent(value) {
 }
 
 // Keep the original item keys and copy only explicit choices, including false.
-const hpVisibilityKeys = ['show_primary','show_secondary','show_secondary2','show_volume_state','show_volume_level'];
+const hpVisibilityKeys = ['show_name','show_primary','show_secondary','show_secondary2','show_volume_state','show_volume_level'];
 function hpVisibility(...owners) {
   const result = {};
   for (const owner of owners) {
@@ -441,6 +441,15 @@ function hpResolveRules(owners,state,number,valueSource='primary',reading) {
   return resolved;
 }
 
+const hpPopupSize = { min:20, max:100, width:80, height:90 };
+
+// Keep embedded pages on the HA host. In particular, // and /\ can name another host.
+function hpPopupPath(raw) {
+  if (typeof raw !== 'string' || /[\\\u0000-\u001f]/.test(raw)) return null;
+  const path = raw.trim();
+  return /^\/(?!\/)/.test(path) ? path : null;
+}
+
 function getAction(item, gesture) {
   if (item[gesture]) return item[gesture];
   if (item.kind==='volume') return {action:'none'};
@@ -475,6 +484,18 @@ async function executeAction(hass, host, action, item) {
       if (!valid(id)) fail();
       fire('hass-more-info', { entityId: id });
       return;
+    case 'popup': {
+      const path = hpPopupPath(action.url);
+      if (!path) throw new Error(da ? 'Brug en lokal sti, der begynder med /.' : 'Use a local path starting with /.');
+      const size = key => {
+        const n = hpNumber(action[key] ?? hpPopupSize[key]);
+        if (!Number.isInteger(n) || n < hpPopupSize.min || n > hpPopupSize.max) fail();
+        return n;
+      };
+      const title = String(action.title ?? '').trim() || item.name ||
+        hass.states?.[id]?.attributes?.friendly_name || id || 'HomePulse';
+      return host.openPopup({path, title, width:size('width'), height:size('height')});
+    }
     case 'navigate': {
       const path = action.navigation_path;
       if (typeof path !== 'string' || !/^\/(?!\/)/.test(path) || /[\\\u0000-\u001f]/.test(path)) fail();

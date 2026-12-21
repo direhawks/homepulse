@@ -571,6 +571,59 @@ test('Invalid data never replaces the last valid action, and gestures remain sep
   await expect(field(page, 'double_tap_action.perform_action')).toHaveValue('light.turn_on');
 });
 
+test('Popup editor keeps a valid path and independent gestures through reload', async ({page}) => {
+  await page.setViewportSize({width:360,height:800});
+  await openPanel(page,'item','actions');
+  await field(page,'tap_action.action').selectOption('popup');
+  const path=field(page,'tap_action.url');
+  await expect(field(page,'tap_action.width')).toHaveValue('80');
+  await expect(field(page,'tap_action.height')).toHaveValue('90');
+  await path.fill('/garden/panel?view=overview');
+  await field(page,'tap_action.title').fill('Garden');
+  await field(page,'tap_action.width').fill('76');
+  await expect(editor(page).locator('[data-scale="tap_action.width"]')).toHaveValue('76');
+  await editor(page).locator('[data-scale="tap_action.height"]').press('ArrowLeft');
+  await expect(field(page,'tap_action.height')).toHaveValue('89');
+  const section=editor(page).locator('section');
+  expect(await section.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  await path.fill('//invalid.test');
+  await expect(editor(page).locator('#status')).toContainText('lokal sti');
+  await editor(page).locator('[data-gesture="hold_action"]').click();
+  await field(page,'hold_action.action').selectOption('navigate');
+  await field(page,'hold_action.navigation_path').fill('/garden/full');
+  await page.reload();
+  const saved=await card(page).evaluate(el=>el.cfg.groups[1].items[0]);
+  expect(saved.tap_action).toEqual({action:'popup',url:'/garden/panel?view=overview',title:'Garden',width:76,height:89});
+  expect(saved.hold_action).toEqual({action:'navigate',navigation_path:'/garden/full'});
+  await control(page,'1:0').click();
+  const popup=card(page).locator('dialog.popup');
+  await expect(popup).toHaveAccessibleName('Garden');
+  await expect(popup).toContainText('/garden/panel?view=overview');
+  await expect(popup.locator('iframe')).toHaveCount(0);
+});
+
+test('Button names inherit independently of state, keep their accessible text and reset to group settings',async({page})=>{
+  const first=control(page,'1:0');
+  const name=first.locator('.name');
+  await openPanel(page,'global','visibility');
+  await field(page,'show_name').uncheck();
+  await expect(name).toBeHidden();
+  await expect(first.locator('.state')).toBeVisible();
+  await expect(first).toHaveAccessibleName(/^Stuen · Køkken,/);
+  await openPanel(page,'group','visibility');
+  await field(page,'show_name').check();
+  await expect(name).toBeVisible();
+  await openPanel(page,'item','item');
+  await field(page,'show_name').uncheck();
+  await field(page,'show_primary').uncheck();
+  await expect(first.locator('.labels')).toBeHidden();
+  await expect(first).toHaveAccessibleName('Stuen · Køkken');
+  await expect(control(page,'1:1').locator('.name')).toBeVisible();
+  await command(page,'reset-show_name');
+  await expect(name).toBeVisible();
+  await expect(first.locator('.state')).toBeHidden();
+});
+
 test('At phone widths the editor fits without horizontal scrolling on each panel', async ({page}) => {
   await page.setViewportSize({width:360,height:800});
   for (const [scope,key] of [

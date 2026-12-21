@@ -104,3 +104,11 @@ ha-card:not(.edit) [data-kind=volume] .slider:disabled{opacity:.42;cursor:defaul
 .items.balanced{grid-template-columns:repeat(6,minmax(0,1fr))}
 .balanced .box{grid-column:span 2}
 .balanced .box:nth-child(n+4){grid-column:span 3}
+.popup{position:fixed;inset:0;margin:auto;max-width:100vw;max-height:100vh;padding:0;overflow:hidden;border:0;border-radius:16px;background:var(--base);color:var(--fg);box-shadow:0 16px 70px #0007}
+.popup[open]{display:flex;flex-direction:column}
+.popup::backdrop{background:#050a12ab}
+.popup-head{display:flex;align-items:center;gap:8px;min-height:min(64px,12vh);padding:0 10px 0 20px;background:var(--top)}
+.popup-head h2{flex:1;min-width:0;margin:0;font:inherit;font-weight:600;font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.popup-close{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;--mdc-icon-size:24px}
+.popup-close:hover{background:var(--tile-base)}
+.popup iframe{flex:1;min-height:0;width:100%;border:0;display:block}

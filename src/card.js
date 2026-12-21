@@ -204,6 +204,7 @@ class HomePulseCard extends HTMLElement {
     this.cleanup();
   }
   cleanup() {
+    this.closePopup();
     this.measure.disconnect();
     clearInterval(this.minute);
     clearTimeout(this.errorTimeout);
@@ -264,6 +265,7 @@ class HomePulseCard extends HTMLElement {
   get hass() { return this._hass; }
   set editMode(v) {
     this._editing = Boolean(v);
+    if (this._editing) this.closePopup();
     this.surface?.classList.toggle('edit',this._editing);
     for (const e of this.entries.values()) if(e.slider) {
       if (this._editing && e.adjustment) this.syncValue(e);
@@ -414,6 +416,7 @@ class HomePulseCard extends HTMLElement {
       const name = i.name || states[i.entity]?.attributes?.friendly_name || i.entity || (da?'Knap':'Button');
       e.tile.dataset.tone=m.tone;
       e.name.textContent=name;
+      e.name.hidden=i.show_name===false;
       e.accessibleName=e.group ? e.group+' · '+name : name;
       // Keep the local drag position until HA confirms it or the control stops being available.
       const d=e.adjustment;
@@ -456,6 +459,7 @@ class HomePulseCard extends HTMLElement {
     } else e.state.textContent=template.replaceAll('{value}',()=>original);
     const label=e.state.textContent;
     e.state.hidden=!label;
+    e.name.parentElement.hidden=e.name.hidden && !label && !e.model.lines.length;
     e.button.setAttribute('aria-label',[e.accessibleName,label,...e.model.lines].filter(Boolean).join(', '));
     renderIcon(e.icon,rule.icon_source || e.model.icon);
     e.state.style.color=rule.text || '';
@@ -585,6 +589,52 @@ class HomePulseCard extends HTMLElement {
     try { await executeAction(this._hass,this,getAction(entry.item,gesture),entry.item); }
     catch (error) { this.error(error); }
     finally { entry.busy=false; }
+  }
+  // Keep the frame alive across state updates, but unload the page on dismissal.
+  popupContent(path,title) {
+    const frame=document.createElement('iframe');
+    frame.title=title;
+    frame.allow='autoplay; fullscreen';
+    frame.src=path;
+    frame.addEventListener('load',()=>{
+      // Escape in a local document doesn't bubble to the enclosing dashboard.
+      frame.contentDocument?.addEventListener('keydown',event=>{
+        if (event.key==='Escape' && !event.defaultPrevented) this.closePopup();
+      });
+    });
+    return frame;
+  }
+  openPopup({path,title,width,height}) {
+    this.closePopup();
+    const dialog=document.createElement('dialog');
+    dialog.className='popup';
+    dialog.setAttribute('aria-labelledby','hp-popup-title');
+    dialog.style.width=width+'vw';
+    dialog.style.height=height+(CSS.supports('height','1dvh')?'dvh':'vh');
+    dialog.innerHTML='<div class="popup-head"><h2 id="hp-popup-title"></h2>'+
+      '<button class="popup-close" type="button" autofocus><ha-icon icon="mdi:close"></ha-icon></button></div>';
+    dialog.querySelector('h2').textContent=title;
+    const close=dialog.querySelector('.popup-close');
+    close.setAttribute('aria-label',this.lang==='da'?'Luk':'Close');
+    close.onclick=()=>this.closePopup();
+    dialog.onclick=event=>{
+      event.stopPropagation();
+      if (event.target===dialog) this.closePopup();
+    };
+    dialog.onclose=()=>{
+      if (this.popup===dialog) this.closePopup();
+    };
+    dialog.append(this.popupContent(path,title));
+    this.surface.append(dialog);
+    this.popup=dialog;
+    dialog.showModal();
+  }
+  closePopup() {
+    if (!this.popup) return;
+    const dialog=this.popup;
+    this.popup=null;
+    dialog.close();
+    dialog.remove();
   }
   error(err) {
     const box=this.surface.querySelector('.error');
