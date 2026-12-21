@@ -17,6 +17,44 @@ const states = (main, a, b) => ({
 });
 const as = (kind, main, a, b, now) => model({ ...item, kind }, states(main, a, b), 'da', now);
 
+test('Volume uses the player level for thresholds even when playback or percentage text is hidden', () => {
+  const player = { kind: 'volume', entity: 'media_player.demo_speaker' };
+  const hass = { [player.entity]: reading('playing', { volume_level: 0.396, supported_features: 12 }) };
+  const volume = options => model({ ...player, ...options }, hass, 'da');
+  assert.equal(volume().value, 'Afspiller · 40%');
+  assert.equal(volume().canSlide, true);
+  assert.equal(volume({ show_volume_state: false }).value, '40%');
+  assert.equal(volume({ show_volume_level: false }).value, 'Afspiller');
+  for (const options of [{ show_primary: false }, { show_volume_level: false, show_volume_state: false }]) {
+    const result = volume(options);
+    assert.equal(result.showValue, false);
+    assert.equal(result.numeric, 40);
+    assert.equal(result.status, 'playing');
+    assert.equal(result.canSlide, true);
+  }
+  for (const key of ['tap_action', 'hold_action', 'double_tap_action', 'icon_tap_action']) {
+    assert.equal(getAction(player, key).action, 'none');
+    assert.equal(getAction({ ...player, [key]: { action: 'more-info' } }, key).action, 'more-info');
+  }
+});
+
+test('Only usable media player levels enable volume control, including a real zero', () => {
+  const volume = (volume_level, state = 'paused', entity = 'media_player.demo_speaker') =>
+    model({ kind: 'volume', entity }, { [entity]: reading(state, { volume_level }) }, 'en');
+  assert.equal(volume(0).value, 'Paused · 0%');
+  assert.equal(volume(0).canSlide, true);
+  assert.equal(volume(1).value, 'Paused · 100%');
+  for (const level of [null, undefined, '', false, -0.01, 1.01, 'bad', NaN]) {
+    assert.equal(volume(level).canSlide, false);
+    assert.equal(volume(level).value, 'Paused');
+  }
+  for (const state of ['off', 'unavailable', 'unknown']) {
+    assert.equal(volume(0.7, state).canSlide, false);
+    assert.equal(volume(0.7, state).numeric, null);
+  }
+  assert.equal(volume(0.3, 'on', 'light.demo_light').canSlide, false);
+});
+
 test('Two extra readings keep independent names, zeroes, units and locale', () => {
   const button = { ...item, kind: 'button', secondary_name: 'Temp', secondary2_name: 'RH' };
   const data = states('on', '0.0', '31.5');

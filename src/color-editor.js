@@ -41,10 +41,13 @@ class HomePulseColorEditor extends HTMLElement {
     });
   }
 
-  setContext({owner,parents,items,states,language,iconSize}) {
+  setContext({owner,parents,items,states,language,iconSize,hasVolume}) {
     this.owner=owner;
     this.parents=parents;
     this.iconSize=iconSize;
+    this.hasVolume=hasVolume;
+    this.volumeOnly=items.length>0 && items.every(i=>i.kind==='volume');
+    this.language=language;
     this.t=(da,en)=>language==='en'?en:da;
     this.items=items;
     this.states=states;
@@ -88,6 +91,9 @@ class HomePulseColorEditor extends HTMLElement {
 
   label(state) {
     const t=this.t;
+    if (!this.rulePrefix && this.hasVolume && (this.volumeOnly || ['playing','buffering','standby'].includes(state))) {
+      return hpMediaState(state,this.language);
+    }
     const labels={
       on:t('Til','On'),off:t('Fra','Off'),starting:t('Starter','Starting'),stopping:t('Stopper','Stopping'),
       unavailable:t('Utilgængelig','Unavailable'),unknown:t('Ukendt','Unknown'),
@@ -122,9 +128,11 @@ class HomePulseColorEditor extends HTMLElement {
           'The highest matching minimum wins for each field. Include {value} to show the reading.')
       : t('Brug HA-værdien til egne tilstande. Skriv {value} i visningsteksten for at beholde den oprindelige værdi.',
           'Use the raw HA value for custom states. Include {value} in the display text to keep the original reading.');
+    const volumeHint=numeric && !this.rulePrefix && this.hasVolume
+      ? t(' Lydstyrke måles i procent fra 0 til 100.', ' Volume is measured from 0 to 100%.') : '';
     const hint=numeric?t('Fra og med, fx 80','Minimum, e.g. 80'):t('Egen tilstand, fx standby','Custom state, e.g. standby');
     return `<details data-kind="${kind}">
-      <summary>${title}</summary><p>${help}</p>
+      <summary>${title}</summary><p>${help}${volumeHint}</p>
       <div class="add"><input data-new aria-label="${hint}" placeholder="${hint}" ${numeric?'inputmode="decimal"':''}>
         <button type="button" data-add>+ ${t('Tilføj','Add')}</button></div>
       <div role="status"></div>
@@ -164,6 +172,7 @@ class HomePulseColorEditor extends HTMLElement {
       </div>
       <div data-error aria-live="polite"></div>
       <div class="channels">${text}${field('icon',t('Ikonfarve','Icon colour'))}</div>
+      ${this.hasVolume ? field('fill',t('Lydstyrkeskyder','Volume slider')) : ''}
     </div>`;
   }
 

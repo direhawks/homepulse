@@ -4,6 +4,7 @@ const units = (raw, fallback, min, max) => {
   return num == null ? fallback : Math.min(max, Math.max(min, num));
 };
 const hpKeys = ['entity', 'secondary_entity', 'secondary2_entity'];
+const hpSliderKey = el => el.dataset?.volume ?? el.dataset?.light;
 
 function hpBackground(config) {
   const color = config.background_color;
@@ -61,16 +62,16 @@ function hpFixedColumns(group) {
   return Number.isSafeInteger(count) && count > 0 ? count : null;
 }
 
-const hpAutoColumns = group => group.layout === 'lights' ? 1 : 4;
+const hpAutoColumns = group => group.layout === 'lights' || group.items.every(item=>item.kind==='volume') ? 1 : 4;
 
 const hpSides = ['top','right','bottom','left'];
 function applyAppearance(box, item, s) {
-  const light = item.kind === 'light';
+  const light = item.kind === 'light', volume = item.kind === 'volume';
   const values = {
-    name: ['name_size',13,...hpTextRange], second: ['secondary_size',12,...hpTextRange],
-    icon: ['icon_size',light ? 18 : 22,...hpIconRange], pad: ['padding',8],
-    gap: ['gap',4], radius: ['radius',11], 'icon-gap': ['icon_gap',3],
-    height: ['min_height',light ? 52 : 80,32,320]
+    name: ['name_size',13,...hpTextRange], second: ['secondary_size',volume ? 11 : 12,...hpTextRange],
+    icon: ['icon_size',light || volume ? 18 : 22,...hpIconRange], pad: ['padding',volume ? 20 : 8],
+    gap: ['gap',volume ? 2 : 4], radius: ['radius',11], 'icon-gap': ['icon_gap',volume ? 5 : 3],
+    height: ['min_height',volume ? 48 : light ? 52 : 80,32,320]
   };
   for (const [k,[key,d,min=0,max=64]] of Object.entries(values)) {
     box.style.setProperty('--'+k, units(s[key],d,min,max)+'px');
@@ -91,6 +92,14 @@ function applyAppearance(box, item, s) {
       if (s[key]) slider.style.setProperty('--'+css,s[key]);
     }
   }
+  if (volume) {
+    const defaults=hpVolumeDefaults;
+    tile.style.setProperty('--volume-width',units(s.volume_width,defaults.volume_width,15,85)+'%');
+    const slider=box.querySelector('.slider');
+    slider.style.setProperty('--track-height',units(s.volume_height,defaults.volume_height,2,40)+'px');
+    slider.style.setProperty('--track-radius',units(s.volume_radius,defaults.volume_radius,0,32)+'px');
+    if (s.volume_rail_color) slider.style.setProperty('--rail',s.volume_rail_color);
+  }
   const margins = hpSides.map(side=>units(s['margin_'+side],0,0,64));
   // Keep the requested margins unless they would squeeze out the label on a narrow tile.
   for (const [i,side] of hpSides.entries()) {
@@ -99,7 +108,7 @@ function applyAppearance(box, item, s) {
       ? 'min('+gap+', max(0px, 50cqi - min(var(--pad), 12cqi) - max(25px, 0.6 * max(var(--name), var(--second)))))'
       : gap);
   }
-  if (s.padding != null) tile.style.padding = 'var(--pad) min(var(--pad), 12cqi)';
+  if (!volume && s.padding != null) tile.style.padding = 'var(--pad) min(var(--pad), 12cqi)';
   return margins[1] + margins[3];
 }
 
@@ -162,12 +171,12 @@ class HomePulseCard extends HTMLElement {
     });
     root.addEventListener('pointercancel',e=>{
       this.press=null;
-      const entry=this.entries.get(e.target.dataset?.light);
-      if (entry?.dimming) this.syncValue(entry);
+      const entry=this.entries.get(hpSliderKey(e.target));
+      if (entry?.adjustment) this.syncValue(entry);
     });
     root.addEventListener('pointerup',e=>{
       // Some range inputs omit change when the thumb returns to its starting point.
-      if (this.entries.get(e.target.dataset?.light)?.dimming) this.dimmer(e.target,true);
+      if (this.entries.get(hpSliderKey(e.target))?.adjustment) this.adjustSlider(e.target,true);
       const p = this.press;
       this.press = null;
       if (!p || performance.now()-p.t<500 || p.button!==e.target.closest('button[data-item]') || this._editing) return;
@@ -182,8 +191,8 @@ class HomePulseCard extends HTMLElement {
       e.preventDefault();
       if (!e.repeat) this.perform(key,e.shiftKey?'hold_action':'double_tap_action');
     });
-    root.addEventListener('input',e=>this.dimmer(e.target,false));
-    root.addEventListener('change',e=>this.dimmer(e.target,true));
+    root.addEventListener('input',e=>this.adjustSlider(e.target,false));
+    root.addEventListener('change',e=>this.adjustSlider(e.target,true));
   }
   connectedCallback() {
     this.scheme.addEventListener('change',this.syncTheme);
@@ -200,7 +209,7 @@ class HomePulseCard extends HTMLElement {
     clearTimeout(this.errorTimeout);
     for (const key of this.schedule.keys()) this.cancelTap(key);
     this.press = this.suppress = null;
-    for (const entry of this.entries.values()) if (entry.dimming) this.syncValue(entry);
+    for (const entry of this.entries.values()) if (entry.adjustment) this.syncValue(entry);
   }
   watch() {
     if (!this.isConnected || !this.cfg) return;
@@ -239,7 +248,7 @@ class HomePulseCard extends HTMLElement {
       rows += Math.max(...row.map(gi=>{
         const g=this.cfg.groups[gi];
         const cols=hpFixedColumns(g) ?? hpAutoColumns(g);
-        return (hpShowGroup(this.cfg,g) ? .7 : 0) + Math.ceil(g.items.length / cols)*(g.layout==='lights'?1.1:1.75);
+        return (hpShowGroup(this.cfg,g) ? .7 : 0) + Math.ceil(g.items.length / cols)*(g.items.every(item=>item.kind==='volume') ? 1 : g.layout==='lights' ? 1.1 : 1.75);
       }));
       if (index < layout.length-1) rows += hpGap(this.cfg,this.cfg.groups[row.at(-1)],9)/50;
     }
@@ -257,8 +266,8 @@ class HomePulseCard extends HTMLElement {
     this._editing = Boolean(v);
     this.surface?.classList.toggle('edit',this._editing);
     for (const e of this.entries.values()) if(e.slider) {
-      if (this._editing && e.dimming) this.syncValue(e);
-      e.slider.disabled = this._editing;
+      if (this._editing && e.adjustment) this.syncValue(e);
+      e.slider.disabled = this._editing || !e.model.canSlide;
     }
     this.highlight(this._selected);
   }
@@ -288,7 +297,8 @@ class HomePulseCard extends HTMLElement {
       surface.style.background = color ? tint(color)
         : `linear-gradient(145deg,${tint('var(--top)')},${tint('var(--base)')})`;
     }
-    surface.style.width = hpNumber(config.width)>0 ? Math.max(120,Number(config.width))+'px' : '100%';
+    const percent=hpWidthPercent(config.width);
+    surface.style.width = percent ? percent+'%' : hpNumber(config.width)>0 ? Math.max(120,Number(config.width))+'px' : '100%';
     surface.style.height = hpNumber(config.height)>0 ? Math.max(100,Number(config.height))+'px' : 'auto';
     surface.classList.toggle('edit',!!this._editing);
     const main = document.createElement('main');
@@ -316,22 +326,22 @@ class HomePulseCard extends HTMLElement {
       const grid = section.querySelector('.items');
       let minimum = 78, largestText = 0;
       g.items.forEach((item,ii)=>{
-        const id = gi+':'+ii, light = item.kind==='light';
+        const id = gi+':'+ii, light = item.kind==='light', volume = item.kind==='volume';
         const box = document.createElement('div');
         box.className='box';
-        box.innerHTML = `<div class="tile ${rows?'row':''}">
+        box.innerHTML = `<div class="tile ${rows || volume?'row':''}">
           <button type="button" data-item="${id}" class="control">
             <span class="icon" aria-hidden="true"></span>
             <span class="labels"><span class="name"></span><span class="state"></span><span class="extra"></span></span>
           </button>
-          ${light?`<input type="range" class="slider" min="1" max="100" step="1" data-light="${id}" hidden>`:''}
+          ${light || volume?`<input type="range" class="slider" min="${volume?0:1}" max="100" step="1" data-${volume?'volume':'light'}="${id}" hidden>`:''}
           </div>`;
         const appearance = hpStyle(item,config,g);
         const margins = applyAppearance(box,item,appearance);
         const px = key=>parseFloat(box.style.getPropertyValue('--'+key));
         const text = Math.max(px('name'),px('second'));
         largestText = Math.max(largestText,text);
-        if (!fixed) minimum = Math.max(minimum,margins+Math.max(78,3*text,1.4*px('icon'),4*px('pad')));
+        if (!fixed) minimum = Math.max(minimum,margins+Math.max(volume ? 208 : 78,3*text,1.4*px('icon'),4*px('pad')));
         const tile = box.querySelector('.tile');
         tile.dataset.kind=item.kind || 'button';
         const entry = {item:{...item,...hpVisibility(config,g,item)},
@@ -340,7 +350,14 @@ class HomePulseCard extends HTMLElement {
           extra:box.querySelector('.extra'),group:g.title,owners:[config,g,item]};
         if (entry.slider) {
           entry.slider.disabled=!!this._editing;
-          entry.transitionMs=units(appearance.transition_ms,100,0,500);
+          if (volume) {
+            entry.maxVolume=Math.floor(units(appearance.volume_max,hpVolumeDefaults.volume_max,1,100));
+            entry.slider.max=String(entry.maxVolume);
+            if (!show && !g.half && !hpShowTitle(config) && config.groups.length===1 && g.items.length===1) {
+              surface.classList.add('single-volume');
+              surface.style.borderRadius=px('radius')+'px';
+            }
+          } else entry.transitionMs=units(appearance.transition_ms,100,0,500);
         }
         this.entries.set(id,entry);
         grid.append(box);
@@ -398,9 +415,9 @@ class HomePulseCard extends HTMLElement {
       e.tile.dataset.tone=m.tone;
       e.name.textContent=name;
       e.accessibleName=e.group ? e.group+' · '+name : name;
-      // Ignore older brightness reports while dragging. Off or unavailable always wins.
-      const d=e.dimming;
-      if (!d || !m.brightness || (d.commit && !d.busy && d.value===d.sent && d.sent===m.brightness)) this.syncValue(e);
+      // Keep the local drag position until HA confirms it or the control stops being available.
+      const d=e.adjustment;
+      if (!d || !m.canSlide || (d.commit && !d.busy && d.value===d.sent && d.sent===m.numeric)) this.syncValue(e);
       else this.applyRules(e,d.value);
       e.extra.replaceChildren(...Object.entries(m.readings).map(([source,text])=>{
         const line = document.createElement('div');
@@ -410,14 +427,20 @@ class HomePulseCard extends HTMLElement {
       }));
       e.extra.hidden = !m.lines.length;
       if (i.kind==='light' || i.kind==='camera') e.button.setAttribute('aria-pressed',String(m.on));
-      if (e.slider) e.slider.setAttribute('aria-label',e.accessibleName+(da?' lysstyrke':' brightness'));
+      if (e.slider) {
+        const label=i.kind==='volume' ? (da?'lydstyrke':'volume') : (da?'lysstyrke':'brightness');
+        e.slider.setAttribute('aria-label',e.accessibleName.toLowerCase()===label ? e.accessibleName : e.accessibleName+' · '+label);
+      }
     }
   }
-  applyRules(e,brightness) {
+  applyRules(e,level) {
     const {valueSource,inputs}=e.model;
-    const rule=hpResolveRules(e.owners,e.model.status,brightness ?? e.model.numeric,valueSource,inputs[valueSource]);
+    const rule=hpResolveRules(e.owners,e.model.status,level ?? e.model.numeric,valueSource,inputs[valueSource]);
     // Display labels never change the raw state, numeric thresholds or actions.
-    const original=brightness==null ? e.model.value : brightness+' %';
+    const volume=e.item.kind==='volume';
+    if (volume) e.slider.style.setProperty('--fill',rule.fill || hpVolumeDefaults.volume_color);
+    const original=level==null ? e.model.value : volume
+      ? hpVolumeLabel(e.item,e.model.status,level,this.lang) : level+' %';
     const template=e.model.showValue ? rule.label || '{value}' : '';
     const suffix=e.model.playerSuffix, playerColor=e.readingColors.secondary;
     if (suffix && playerColor) {
@@ -440,43 +463,45 @@ class HomePulseCard extends HTMLElement {
     e.icon.classList.toggle('tinted',!!rule.icon);
   }
   progress(e,n) {
-    e.slider.style.setProperty('--progress',n+'%');
-    e.slider.setAttribute('aria-valuetext',n+' %');
+    const progress=n==null ? 0 : e.maxVolume ? Math.min(100,n*100/e.maxVolume) : n;
+    e.slider.style.setProperty('--progress',progress+'%');
+    e.slider.setAttribute('aria-valuetext',n==null ? hpMediaState(e.model.status,this.lang) : n+' %');
   }
   syncValue(e) {
-    if (e.dimming) {
-      clearTimeout(e.dimming.timer);
-      e.dimming=null;
+    if (e.adjustment) {
+      clearTimeout(e.adjustment.timer);
+      e.adjustment=null;
     }
     const m=e.model;
     this.applyRules(e);
     if (e.slider) {
-      e.slider.hidden=!m.brightness;
-      e.slider.value=m.brightness || 1;
-      this.progress(e,m.brightness);
+      e.slider.hidden=e.item.kind==='light' && !m.canSlide;
+      e.slider.disabled=!!this._editing || !m.canSlide;
+      e.slider.value=m.numeric ?? e.slider.min;
+      this.progress(e,m.numeric);
     }
   }
-  dimmer(slider,commit) {
-    const e=this.entries.get(slider.dataset?.light);
-    if (!e || e.slider!==slider || !e.model.brightness || this._editing || this.preview || !this.isConnected) return;
-    const pct=Number(slider.value);
-    if (!e.dimming && pct===e.model.brightness) return;
+  adjustSlider(slider,commit) {
+    const e=this.entries.get(hpSliderKey(slider));
+    if (!e || e.slider!==slider || !e.model.canSlide || this._editing || this.preview || !this.isConnected) return;
+    const pct=Math.min(e.maxVolume ?? 100,Number(slider.value));
+    if (!e.adjustment && pct===e.model.numeric) return;
     this.progress(e,pct);
     this.applyRules(e,pct);
-    const d=e.dimming ??= {};
+    const d=e.adjustment ??= {};
     clearTimeout(d.timer);
     d.value=pct;
     d.commit=commit;
-    this.sendBrightness(e,d);
+    this.sendLevel(e,d);
   }
-  async sendBrightness(e,d) {
+  async sendLevel(e,d) {
     // At most one service call per slider in flight. Keep only the newest input.
-    if (d.busy || e.dimming!==d) return;
+    if (d.busy || e.adjustment!==d) return;
     if (!this.isConnected || this._editing || this.preview || !this._hass) return this.syncValue(e);
     if (d.sent!==d.value) {
       const now=performance.now();
       if (!d.commit && d.next>now) {
-        d.timer=setTimeout(()=>this.sendBrightness(e,d),d.next-now);
+        d.timer=setTimeout(()=>this.sendLevel(e,d),d.next-now);
         return;
       }
       d.next=now+120;
@@ -484,11 +509,15 @@ class HomePulseCard extends HTMLElement {
       d.busy=true;
       try {
         const entity_id=e.item.entity;
-        const data={brightness_pct:d.sent};
-        if (e.transitionMs>0 && hpSupportsTransition(this._hass.states[entity_id])) data.transition=e.transitionMs/1000;
-        await this._hass.callService('light','turn_on',data,{entity_id});
+        if (e.item.kind==='volume') {
+          await this._hass.callService('media_player','volume_set',{volume_level:d.sent/100},{entity_id});
+        } else {
+          const data={brightness_pct:d.sent};
+          if (e.transitionMs>0 && hpSupportsTransition(this._hass.states[entity_id])) data.transition=e.transitionMs/1000;
+          await this._hass.callService('light','turn_on',data,{entity_id});
+        }
       } catch (error) {
-        if (e.dimming!==d) return;
+        if (e.adjustment!==d) return;
         if (d.value===d.sent) {
           this.syncValue(e);
           this.error(error);
@@ -496,11 +525,11 @@ class HomePulseCard extends HTMLElement {
         }
       }
       d.busy=false;
-      if (e.dimming!==d) return;
-      if (d.sent!==d.value) return this.sendBrightness(e,d);
+      if (e.adjustment!==d) return;
+      if (d.sent!==d.value) return this.sendLevel(e,d);
     }
     if (d.commit) {
-      if (e.model.brightness===d.value) this.syncValue(e);
+      if (e.model.numeric===d.value) this.syncValue(e);
       else d.timer=setTimeout(()=>this.syncValue(e),2500);
     }
   }

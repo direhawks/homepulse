@@ -1,5 +1,11 @@
 # HomePulse
 
+## 1.4.0
+
+- Add a **Volume** button for media players. Drag to adjust the volume live, including down to zero. The slider follows external changes and restores the last confirmed level if a command fails.
+- Choose the maximum volume, width, thickness, corners, colours and status details for the card, group or button. Use **States and thresholds** to change the fill or icon based on playback state or volume percentage.
+- Set card width as a percentage of the available column. Auto and pixel widths still work.
+
 ## 1.3.7
 
 - The editor opens with all groups collapsed, including groups with hidden headings. The folder you select stays open while you edit. Dashboard groups and saved settings are unchanged.

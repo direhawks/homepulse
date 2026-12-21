@@ -1,9 +1,18 @@
 // The editor and the card use the same pixel ranges, including YAML overrides.
 const hpTextRange = [9, 160];
 const hpIconRange = [12, 512];
+const hpVolumeDefaults = {
+  volume_max:100, volume_width:50, volume_height:30, volume_radius:12,
+  volume_color:'#4355b9', volume_rail_color:'#232740'
+};
+
+function hpWidthPercent(value) {
+  const match=typeof value==='string' && /^([1-9]\d?|100)%$/.exec(value.trim());
+  return match ? Number(match[1]) : null;
+}
 
 // Keep the original item keys and copy only explicit choices, including false.
-const hpVisibilityKeys = ['show_primary','show_secondary','show_secondary2'];
+const hpVisibilityKeys = ['show_primary','show_secondary','show_secondary2','show_volume_state','show_volume_level'];
 function hpVisibility(...owners) {
   const result = {};
   for (const owner of owners) {
@@ -47,6 +56,22 @@ function hpStateKey(value) {
 // Home Assistant LightEntityFeature.TRANSITION, combinable with other flags.
 function hpSupportsTransition(entity) {
   return Boolean(entity?.attributes?.supported_features & 32);
+}
+
+function hpMediaState(status,lang) {
+  const labels={
+    idle:['Inaktiv','Idle'],playing:['Afspiller','Playing'],paused:['På pause','Paused'],
+    buffering:['Indlæser','Buffering'],standby:['Standby','Standby'],on:['Tændt','On'],
+    off:['Slukket','Off'],unavailable:['Utilgængelig','Unavailable'],unknown:['Ukendt','Unknown']
+  };
+  return Object.hasOwn(labels,status) ? labels[status][lang==='en'?1:0] : status;
+}
+
+function hpVolumeLabel(item,status,pct,lang) {
+  const parts=[];
+  if (item.show_volume_state!==false) parts.push(hpMediaState(status,lang));
+  if (item.show_volume_level!==false && pct!=null) parts.push(pct+'%');
+  return parts.join(' · ');
 }
 
 function hpTimeLeft(end, now, da) {
@@ -99,6 +124,7 @@ function model(item, states = {}, lang = 'da', now = Date.now()) {
   let tone = on ? 'gold' : 'muted';
   let value = plain(main);
   let brightness = 0;
+  let canSlide = false;
   let used = false;
   let used2 = false;
 
@@ -109,8 +135,19 @@ function model(item, states = {}, lang = 'da', now = Date.now()) {
       const n = hpNumber(attrs.brightness);
       if (on && n !== null && n > 0 && n <= 255) brightness = Math.max(1, Math.round(100 * n / 255));
       numeric = brightness || null;
+      canSlide = brightness>0;
       value = disabled ? unknown : brightness ? brightness + ' %'
         : on ? (da ? 'Tændt' : 'On') : (da ? 'Slukket' : 'Off');
+      break;
+    }
+    case 'volume': {
+      icon = attrs.icon || 'mdi:speaker';
+      const level = hpNumber(attrs.volume_level);
+      const available = !!raw && state!=='off' && /^media_player\.[a-z0-9_]+$/.test(item.entity);
+      numeric = available && level!==null && level>=0 && level<=1 ? Math.round(level*100) : null;
+      // MediaPlayerEntityFeature.VOLUME_SET. A valid level of zero is adjustable.
+      canSlide = numeric!==null && (attrs.supported_features==null || !!(attrs.supported_features & 4));
+      value = hpVolumeLabel(item,status,numeric,lang);
       break;
     }
     case 'power': {
@@ -241,18 +278,19 @@ function model(item, states = {}, lang = 'da', now = Date.now()) {
   if (!used && showSecondary && item.secondary_entity) readings.secondary = label(name, plain(secondary));
   if (!used2 && showSecondary2 && item.secondary2_entity) readings.secondary2 = label(item.secondary2_name, plain(extra));
   if (item.icon && !(item.kind === 'camera' && item.icon === 'mdi:cctv' && on)) icon = item.icon;
-  const showValue = item['show_' + valueSource] !== false;
+  const showValue = item['show_' + valueSource] !== false && (item.kind!=='volume' || !!value);
   const inputs = {};
   for (const [source,entity] of [['secondary',secondary],['secondary2',extra]]) {
     if (item[source+'_entity']) inputs[source]={status:hpStatus(entity),numeric:hpNumber(hpReading(entity))};
   }
   return { value, valueSource, showValue, playerSuffix, readings, inputs, lines:Object.values(readings),
-    tone, icon, on, disabled, brightness, status, numeric };
+    tone, icon, on, disabled, brightness, canSlide, status, numeric };
 }
 
 function hpSuggestedStates(items, states, source='primary') {
   const known = {
     alarm:['on','off'],game:['on','off','starting','stopping'],light:['on','off'],
+    volume:['idle','playing','paused','buffering','standby','on','off'],
     power:['on','off'],ping:['on','off'],camera:['private','active','detection_off'],
     lock:['locked','unlocked','locking','unlocking','jammed'],
     printer:['off','idle','printing','paused'],backup:['ok','error']
@@ -326,7 +364,7 @@ function hpIconType(value) {
   return null;
 }
 
-const hpRuleKeys = ['text','icon','icon_source','label'];
+const hpRuleKeys = ['text','icon','icon_source','label','fill'];
 
 const hpValidColor = value => typeof value==='string' && /^#[0-9a-f]{6}$/i.test(value);
 
@@ -389,6 +427,7 @@ function hpResolveRules(owners,state,number,valueSource='primary',reading) {
       resolved.text=s[field];
     } else if (!dedicated && hpValidColor(s.secondary_color)) resolved.text=s.secondary_color;
     if (hpValidColor(s.icon_color)) resolved.icon=s.icon_color;
+    if (hpValidColor(s.volume_color)) resolved.fill=s.volume_color;
     hpApplyRules(resolved,s,state,number);
     if (reading && valueSource!=='primary') {
       const match={};
@@ -404,6 +443,7 @@ function hpResolveRules(owners,state,number,valueSource='primary',reading) {
 
 function getAction(item, gesture) {
   if (item[gesture]) return item[gesture];
+  if (item.kind==='volume') return {action:'none'};
   if (gesture === 'tap_action') {
     return {action: ['light', 'camera'].includes(item.kind) ? 'toggle' : 'more-info'};
   }
