@@ -1,5 +1,10 @@
 # HomePulse
 
+## 1.3.3
+
+- Use AffaldDK icons directly on buttons, light rows, states and thresholds. With AffaldDK installed in Home Assistant, enter a path such as `/affalddk/img/restaffaldmadaffald.svg` in the editor or YAML. Previously saved paths work after updating.
+- Paste file paths such as `/config/www/icons/fan.gif` or `www/icons/fan.gif` directly. HomePulse loads the image from `/local/icons/fan.gif` and preserves the path you entered.
+
 ## 1.3.2
 
 - Changing the card colour or opacity now leaves buttons and light rows unchanged by default. Both themes use opaque button backgrounds. Explicit button opacity below 100% still lets the card show through.

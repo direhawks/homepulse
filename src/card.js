@@ -111,7 +111,7 @@ function renderIcon(el, source) {
     const img = document.createElement('img');
     img.alt = '';
     img.onerror = () => { if (el.contains(img)) renderIcon(el,'mdi:image-off-outline'); };
-    img.src = source;
+    img.src = type === 'local' ? hpLocalIconPath(source) : source;
     // Keep uploaded images in their original colours until the user chooses a tint.
     const mask = document.createElement('span');
     mask.className = 'image-mask';

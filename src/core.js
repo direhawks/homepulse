@@ -265,11 +265,22 @@ function hpSvgImage(source) {
   return true;
 }
 
+function hpLocalIconPath(value) {
+  if (typeof value !== 'string') return null;
+  // AffaldDK serves category images directly from this flat directory in HA.
+  if (/^\/affalddk\/img\/[\w-]+\.(?:svg|png|jpe?g|gif|webp)$/.test(value)) return value;
+  // Resolve file editor paths only for rendering. Preserve the user's YAML.
+  const path = value.replace(/^\/?(?:config\/)?www\//,'/local/');
+  if (!/^\/local\/[^/?#]/i.test(path)) return null;
+  if (/[\x00-\x1f\\"<>]|%2f|%5c|(?:^|\/)(?:\.|%2e){1,2}(?:\/|$|[?#])/i.test(path)) return null;
+  return path.replaceAll(' ','%20');
+}
+
 // Keep icon_source independent of the existing "icon" HEX tint in saved rules.
 function hpIconType(value) {
   if (typeof value !== 'string') return null;
   if (/^[a-z0-9_-]+:[a-z0-9_-]+$/i.test(value)) return 'icon';
-  if (/^\/local\/[^\s\\"<>]+$/i.test(value) && !/(?:^|\/)(?:\.|%2e){1,2}(?:\/|$|[?#])/i.test(value)) return 'local';
+  if (hpLocalIconPath(value)) return 'local';
   if (/^data:image\/(?:jpeg|png|webp);base64,[a-zA-Z0-9+/]+={0,2}$/i.test(value)) return 'image';
   // The base64 signatures for GIF87a and GIF89a.
   if (/^data:image\/gif;base64,R0lGOD(?:dh|lh)[a-zA-Z0-9+/]+={0,2}$/.test(value)) return 'image';

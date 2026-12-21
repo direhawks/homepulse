@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 
 const api=runInNewContext(readFileSync(new URL('../src/core.js',import.meta.url),'utf8')+
-  '\n({model,hpResolveRules,hpSuggestedStates})');
+  '\n({model,hpResolveRules,hpSuggestedStates,hpLocalIconPath})');
 const item={entity:'sensor.unit',secondary_entity:'sensor.aux'};
 const display=(kind,main,aux,lang='da')=>api.model({...item,kind},{
   'sensor.unit':{state:main}, 'sensor.aux':{state:aux}
@@ -109,6 +109,36 @@ test('Display labels match raw status in either language, independently of thres
     assert.deepEqual(colors([global,item],off.status),{label:'Slukket'});
     assert.deepEqual(colors([global,item],on.status,59),{label:'Tændt',icon:green});
     assert.deepEqual(colors([global,item],on.status,80),{label:'Kraftigt · {value}',icon:green,text:red});
+  }
+});
+
+test('AffaldDK icons work in inherited rules without allowing other HA routes',()=>{
+  const icon_source='/affalddk/img/restaffaldmadaffald.svg';
+  const parent={style:{state_colors:[{state:'on',icon_source}]}};
+  const threshold=path=>({style:{thresholds:[{min:1,icon_source:path}]}});
+  assert.deepEqual(colors([parent],'on'),{icon_source});
+  const paper='/affalddk/img/papir.svg';
+  assert.deepEqual(colors([parent,threshold(paper)],'on',1),{icon_source:paper});
+  for (const path of ['/affalddk/img/','/affalddk/images/papir.svg','/affalddk/img/../other.svg',
+    '/affalddk/img/%2e%2e%2fother.svg','/affalddk/img/sub/papir.svg','/api/papir.svg',
+    '//affalddk/img/papir.svg','https://example.org/affalddk/img/papir.svg']) {
+    assert.deepEqual(colors([parent,threshold(path)],'on',1),{icon_source},path);
+  }
+});
+
+test('Only www file paths map to HA local URLs, including subfolders and animated images',()=>{
+  for (const root of ['/config/www/','config/www/','/www/','www/','/local/']) {
+    for (const file of ['fan.gif','power.png','sensor.jpg','lamp.svg','small/a b.webp']) {
+      assert.equal(api.hpLocalIconPath(root+'icons/'+file),'/local/icons/'+file.replace(' ','%20'));
+    }
+    for (const file of ['','../settings','icons/./lamp.png','icons/%2E./lamp.png',
+      'icons/..%2flamp.svg','icons\\lamp.gif','icons/"lamp.png']) {
+      assert.equal(api.hpLocalIconPath(root+file),null,root+file);
+    }
+  }
+  for (const path of ['/config/icons/lamp.png','/config/www-other/lamp.png','//www/icons/lamp.png',
+    'file:///config/www/icons/lamp.png','https://example.org/local/lamp.png']) {
+    assert.equal(api.hpLocalIconPath(path),null,path);
   }
 });
 
