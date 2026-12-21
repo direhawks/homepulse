@@ -1,5 +1,11 @@
 # HomePulse
 
+## 1.3.6
+
+- Choose **Secondary 1** or **Secondary 2** in **States and thresholds** to colour each reading by its own Home Assistant state or numeric value. The highest matching minimum includes the boundary.
+- Set rules for the card, a group or a single button. Use ↺ to restore the inherited colour. Existing base colours apply when no rule matches.
+- The colours also follow power readings, printer stages and inline player counts. Primary labels, icons and actions stay independent.
+
 ## 1.3.5
 
 - Set **Status visibility** for the whole card, a group or a single button. Control the primary status and each secondary reading independently. Existing button choices take priority. Use ↺ to follow the parent setting again.

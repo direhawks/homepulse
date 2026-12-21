@@ -334,7 +334,7 @@ class HomePulseCard extends HTMLElement {
         if (!fixed) minimum = Math.max(minimum,margins+Math.max(78,3*text,1.4*px('icon'),4*px('pad')));
         const tile = box.querySelector('.tile');
         tile.dataset.kind=item.kind || 'button';
-        const entry = {item:{...item,...hpVisibility(config,g,item)},appearance,
+        const entry = {item:{...item,...hpVisibility(config,g,item)},
           button:box.querySelector('button'),slider:box.querySelector('input'),tile,
           name:box.querySelector('.name'),icon:box.querySelector('.icon'),state:box.querySelector('.state'),
           extra:box.querySelector('.extra'),group:g.title,owners:[config,g,item]};
@@ -390,6 +390,10 @@ class HomePulseCard extends HTMLElement {
       if (clock && i.kind!=='printer') continue;
       if (previous && hpKeys.every(k=>previous[i[k]]===states[i[k]])) continue;
       const m = e.model = model(i,states,this.lang);
+      e.readingColors={};
+      for (const [source,input] of Object.entries(m.inputs)) {
+        if (source!==m.valueSource) e.readingColors[source]=hpSecondaryColor(e.owners,source,input.status,input.numeric);
+      }
       const name = i.name || states[i.entity]?.attributes?.friendly_name || i.entity || (da?'Knap':'Button');
       e.tile.dataset.tone=m.tone;
       e.name.textContent=name;
@@ -401,7 +405,7 @@ class HomePulseCard extends HTMLElement {
       e.extra.replaceChildren(...Object.entries(m.readings).map(([source,text])=>{
         const line = document.createElement('div');
         line.textContent=text;
-        line.style.color=e.appearance[source+'_entity_color'] || '';
+        line.style.color=e.readingColors[source] || '';
         return line;
       }));
       e.extra.hidden = !m.lines.length;
@@ -410,11 +414,12 @@ class HomePulseCard extends HTMLElement {
     }
   }
   applyRules(e,brightness) {
-    const rule=hpResolveRules(e.owners,e.model.status,brightness ?? e.model.numeric,e.model.valueSource);
+    const {valueSource,inputs}=e.model;
+    const rule=hpResolveRules(e.owners,e.model.status,brightness ?? e.model.numeric,valueSource,inputs[valueSource]);
     // Display labels never change the raw state, numeric thresholds or actions.
     const original=brightness==null ? e.model.value : brightness+' %';
     const template=e.model.showValue ? rule.label || '{value}' : '';
-    const suffix=e.model.playerSuffix, playerColor=e.appearance.secondary_entity_color;
+    const suffix=e.model.playerSuffix, playerColor=e.readingColors.secondary;
     if (suffix && playerColor) {
       // Colour just the inline player count, including inside a custom label.
       const [first,...parts]=template.split('{value}');

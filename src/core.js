@@ -242,11 +242,15 @@ function model(item, states = {}, lang = 'da', now = Date.now()) {
   if (!used2 && showSecondary2 && item.secondary2_entity) readings.secondary2 = label(item.secondary2_name, plain(extra));
   if (item.icon && !(item.kind === 'camera' && item.icon === 'mdi:cctv' && on)) icon = item.icon;
   const showValue = item['show_' + valueSource] !== false;
-  return { value, valueSource, showValue, playerSuffix, readings, lines:Object.values(readings),
+  const inputs = {};
+  for (const [source,entity] of [['secondary',secondary],['secondary2',extra]]) {
+    if (item[source+'_entity']) inputs[source]={status:hpStatus(entity),numeric:hpNumber(hpReading(entity))};
+  }
+  return { value, valueSource, showValue, playerSuffix, readings, inputs, lines:Object.values(readings),
     tone, icon, on, disabled, brightness, status, numeric };
 }
 
-function hpSuggestedStates(items, states) {
+function hpSuggestedStates(items, states, source='primary') {
   const known = {
     alarm:['on','off'],game:['on','off','starting','stopping'],light:['on','off'],
     power:['on','off'],ping:['on','off'],camera:['private','active','detection_off'],
@@ -254,15 +258,19 @@ function hpSuggestedStates(items, states) {
     printer:['off','idle','printing','paused'],backup:['ok','error']
   };
   const result = new Set();
+  const primary=source==='primary';
   for (const item of items) {
-    const entity=states?.[item.entity];
-    const suggestions=known[item.kind] || (/^(switch|binary_sensor|input_boolean|light|fan)\./.test(item.entity) ? ['on','off'] : []);
+    const id=primary ? item.entity : item[source+'_entity'];
+    if (!primary && !id) continue;
+    const entity=states?.[id];
+    const status=primary ? model(item,states).status : hpStatus(entity);
+    const binary=/^(switch|binary_sensor|input_boolean|light|fan)\./.test(id) || (!primary && ['on','off'].includes(status));
+    const suggestions=(primary && known[item.kind]) || (binary ? ['on','off'] : []);
     for (const key of suggestions) result.add(key);
     if (Array.isArray(entity?.attributes?.options)) {
       for (const option of entity.attributes.options) result.add(String(option).trim().toLowerCase());
     }
-    const {status}=model(item,states);
-    if (hpNumber(status)===null) result.add(status);
+    if (hpNumber(status)===null && (primary || !/^\d{4}-\d{2}-\d{2}[t ]\d{2}:/.test(status))) result.add(status);
   }
   result.add('unknown');
   result.add('unavailable');
@@ -320,43 +328,74 @@ function hpIconType(value) {
 
 const hpRuleKeys = ['text','icon','icon_source','label'];
 
-// Each channel can come from a different scope. A matching lower bound includes
-// the boundary, works for decimals, and does not depend on the order of the rows.
-function hpResolveRules(owners, state, number, valueSource='primary') {
-  const resolved = {};
-  const valid = value => typeof value==='string' && /^#[0-9a-f]{6}$/i.test(value);
-  // A promoted reading (power or printer) keeps its own colour. Use the
-  // original shared text colour only when the reading has no override.
-  const field=valueSource+'_entity_color';
-  const textKey=valueSource!=='primary' && owners.some(o=>valid(o?.style?.[field])) ? field : 'secondary_color';
+const hpValidColor = value => typeof value==='string' && /^#[0-9a-f]{6}$/i.test(value);
+
+// Match raw states and inclusive numeric minima before formatting the reading.
+// Secondary rules can only affect the colour of their own text.
+function hpApplyRules(resolved,style,state,number,prefix='') {
+  const keys=prefix ? ['text'] : hpRuleKeys;
   const accepted = (channel,value) => {
     if (channel==='label') return typeof value==='string' && value.trim();
     if (channel==='icon_source') return hpIconType(value);
-    return valid(value);
+    return hpValidColor(value);
   };
-  for (const owner of owners) {
-    const s = owner?.style;
-    if (!s) continue;
-    if (valid(s[textKey])) resolved.text=s[textKey];
-    if (valid(s.icon_color)) resolved.icon=s.icon_color;
-    if (state && Array.isArray(s.state_colors)) {
-      for (const rule of s.state_colors) {
-        if (hpStateKey(rule?.state)!==state) continue;
-        for (const channel of hpRuleKeys) {
-          if (accepted(channel,rule[channel])) resolved[channel]=rule[channel];
-        }
+  const states=style[prefix+'state_colors'];
+  if (state && Array.isArray(states)) {
+    for (const rule of states) {
+      if (hpStateKey(rule?.state)!==state) continue;
+      for (const channel of keys) {
+        if (accepted(channel,rule[channel])) resolved[channel]=rule[channel];
       }
     }
-    if (!Number.isFinite(number) || !Array.isArray(s.thresholds)) continue;
-    const best={};
-    for (const rule of s.thresholds) {
-      const min=hpNumber(rule?.min);
-      if (min===null || min>number) continue;
-      for (const channel of hpRuleKeys) {
-        if (min>=(best[channel] ?? -Infinity) && accepted(channel,rule[channel])) {
-          resolved[channel]=rule[channel];
-          best[channel]=min;
-        }
+  }
+  const thresholds=style[prefix+'thresholds'];
+  if (!Number.isFinite(number) || !Array.isArray(thresholds)) return;
+  const best={};
+  for (const rule of thresholds) {
+    const min=hpNumber(rule?.min);
+    if (min===null || min>number) continue;
+    for (const channel of keys) {
+      if (min>=(best[channel] ?? -Infinity) && accepted(channel,rule[channel])) {
+        resolved[channel]=rule[channel];
+        best[channel]=min;
+      }
+    }
+  }
+}
+
+function hpSecondaryColor(owners,source,state,number) {
+  const resolved={};
+  for (const owner of owners) {
+    const style=owner?.style;
+    if (!style) continue;
+    const fixed=style[source+'_entity_color'];
+    if (hpValidColor(fixed)) resolved.text=fixed;
+    hpApplyRules(resolved,style,state,number,source+'_');
+  }
+  return resolved.text;
+}
+
+// Power and printer readings may occupy the main line. Keep existing main
+// rules, then prefer the reading's own matching colour at the same scope.
+function hpResolveRules(owners,state,number,valueSource='primary',reading) {
+  const resolved={};
+  const field=valueSource+'_entity_color';
+  let dedicated=false;
+  for (const owner of owners) {
+    const s=owner?.style;
+    if (!s) continue;
+    if (valueSource!=='primary' && hpValidColor(s[field])) {
+      dedicated=true;
+      resolved.text=s[field];
+    } else if (!dedicated && hpValidColor(s.secondary_color)) resolved.text=s.secondary_color;
+    if (hpValidColor(s.icon_color)) resolved.icon=s.icon_color;
+    hpApplyRules(resolved,s,state,number);
+    if (reading && valueSource!=='primary') {
+      const match={};
+      hpApplyRules(match,s,reading.status,reading.numeric,valueSource+'_');
+      if (match.text) {
+        dedicated=true;
+        resolved.text=match.text;
       }
     }
   }
