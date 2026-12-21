@@ -21,12 +21,13 @@
         "title": "Vækstlys",
         "layout": "lights",
         "columns": 1,
+        "show_primary": false,
         "style": {"name_size": 14, "min_height": 58, "icon_size": 22, "icon_gap": 7,
-          "slider_height": 8, "slider_color": "#8fdaac", "slider_thumb_color": "#c5f8d7"},
+          "secondary_entity_color": "#9edac0", "slider_height": 8, "slider_color": "#8fdaac", "slider_thumb_color": "#c5f8d7"},
         "items": [
-          {"kind": "light", "entity": "light.demo_basil", "name": "Basilikum", "icon": "mdi:leaf", "show_primary": false},
-          {"kind": "light", "entity": "light.demo_chilli", "name": "Chiliplanter", "icon": "mdi:chili-medium", "show_primary": false},
-          {"kind": "light", "entity": "light.demo_lemon", "name": "Citrontræ", "icon": "mdi:fruit-citrus", "show_primary": false}
+          {"kind": "light", "entity": "light.demo_basil", "name": "Basilikum", "icon": "mdi:leaf", "secondary_entity": "sensor.demo_basil_lux"},
+          {"kind": "light", "entity": "light.demo_chilli", "name": "Chiliplanter", "icon": "mdi:chili-medium", "secondary_entity": "sensor.demo_chilli_lux"},
+          {"kind": "light", "entity": "light.demo_lemon", "name": "Citrontræ", "icon": "mdi:fruit-citrus", "secondary_entity": "sensor.demo_lemon_lux"}
         ]
       },
       {
@@ -58,6 +59,9 @@
     "light.demo_basil": {"state": "on", "attributes": {"brightness": 166}},
     "light.demo_chilli": {"state": "on", "attributes": {"brightness": 214}},
     "light.demo_lemon": {"state": "on", "attributes": {"brightness": 79}},
+    "sensor.demo_basil_lux": {"state": "8400", "attributes": {"unit_of_measurement": "lx"}},
+    "sensor.demo_chilli_lux": {"state": "12500", "attributes": {"unit_of_measurement": "lx"}},
+    "sensor.demo_lemon_lux": {"state": "4600", "attributes": {"unit_of_measurement": "lx"}},
     "sensor.demo_tank": {"state": "248", "attributes": {"unit_of_measurement": "L"}},
     "sensor.demo_next_cycle": {"state": "Kl. 18.30"},
     "sensor.demo_today": {"state": "8.5", "attributes": {"unit_of_measurement": "L"}},

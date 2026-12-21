@@ -524,7 +524,8 @@ test('At phone widths the editor fits without horizontal scrolling on each panel
   for (const [scope,key] of [
     ['item','item'], ['item','icon'], ['item','extra'], ['item','move'], ['item','actions'],
     ['group','group'], ['group','layout'], ['group','order'], ['group','sizes'],
-    ['global','card'], ['global','surface'], ['item','space'], ['item','slider'], ['item','background']
+    ['global','card'], ['global','surface'], ['item','space'], ['item','slider'], ['item','background'],
+    ['global','visibility'], ['group','colors'], ['item','visibility']
   ]) {
     await openPanel(page,scope,key);
     const section = editor(page).locator('section');

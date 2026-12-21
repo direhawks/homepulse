@@ -4,13 +4,35 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 
 const api=runInNewContext(readFileSync(new URL('../src/core.js',import.meta.url),'utf8')+
-  '\n({model,hpResolveRules,hpSuggestedStates,hpLocalIconPath})');
+  '\n({model,hpResolveRules,hpSuggestedStates,hpLocalIconPath,hpVisibility})');
 const item={entity:'sensor.unit',secondary_entity:'sensor.aux'};
 const display=(kind,main,aux,lang='da')=>api.model({...item,kind},{
   'sensor.unit':{state:main}, 'sensor.aux':{state:aux}
 },lang);
 const colors=(owners,state='',n=null)=>({...api.hpResolveRules(owners,state,n)});
 const red='#ee6655',green='#46cc88',yellow='#eecc44',blue='#1166ff';
+
+test('Visibility cascades only explicit booleans and leaves inherited fields out of YAML',()=>{
+  const all=Object.freeze({show_primary:false,show_secondary:false,show_secondary2:false});
+  const group=Object.freeze({show_primary:true,show_secondary:true});
+  const item=Object.freeze({show_primary:false,show_secondary:'false',show_secondary2:true});
+  assert.deepEqual({...api.hpVisibility(all,group,item)},{show_primary:false,show_secondary:true,show_secondary2:true});
+  assert.deepEqual({...api.hpVisibility(group)},{show_primary:true,show_secondary:true});
+  assert.deepEqual({...api.hpVisibility({show_primary:null,show_secondary:0})},{});
+});
+
+test('Dedicated reading colours coexist with the original text fallback and threshold rules',()=>{
+  const all={style:{secondary_color:blue,secondary_entity_color:green}};
+  const group={style:{secondary_color:red,secondary2_entity_color:yellow}};
+  const item={style:{secondary_entity_color:'bad',thresholds:[{min:80,text:red}]}};
+  const text=(source,n)=>api.hpResolveRules([all,group,item],'on',n,source).text;
+  assert.equal(text('primary'),red);
+  assert.equal(text('secondary'),green);
+  assert.equal(text('secondary2'),yellow);
+  assert.equal(text('secondary',80),red);
+  delete all.style.secondary_entity_color;
+  assert.equal(text('secondary'),red);
+});
 
 test('Alarm merges the two inputs and game phases do not depend on translation or player count',()=>{
   assert.equal(display('alarm','off','on').status,'on');

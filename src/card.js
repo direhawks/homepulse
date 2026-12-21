@@ -334,7 +334,8 @@ class HomePulseCard extends HTMLElement {
         if (!fixed) minimum = Math.max(minimum,margins+Math.max(78,3*text,1.4*px('icon'),4*px('pad')));
         const tile = box.querySelector('.tile');
         tile.dataset.kind=item.kind || 'button';
-        const entry = {item,button:box.querySelector('button'),slider:box.querySelector('input'),tile,
+        const entry = {item:{...item,...hpVisibility(config,g,item)},appearance,
+          button:box.querySelector('button'),slider:box.querySelector('input'),tile,
           name:box.querySelector('.name'),icon:box.querySelector('.icon'),state:box.querySelector('.state'),
           extra:box.querySelector('.extra'),group:g.title,owners:[config,g,item]};
         if (entry.slider) {
@@ -397,9 +398,10 @@ class HomePulseCard extends HTMLElement {
       const d=e.dimming;
       if (!d || !m.brightness || (d.commit && !d.busy && d.value===d.sent && d.sent===m.brightness)) this.syncValue(e);
       else this.applyRules(e,d.value);
-      e.extra.replaceChildren(...m.lines.map(text=>{
+      e.extra.replaceChildren(...Object.entries(m.readings).map(([source,text])=>{
         const line = document.createElement('div');
         line.textContent=text;
+        line.style.color=e.appearance[source+'_entity_color'] || '';
         return line;
       }));
       e.extra.hidden = !m.lines.length;
@@ -408,11 +410,23 @@ class HomePulseCard extends HTMLElement {
     }
   }
   applyRules(e,brightness) {
-    const rule=hpResolveRules(e.owners,e.model.status,brightness ?? e.model.numeric);
+    const rule=hpResolveRules(e.owners,e.model.status,brightness ?? e.model.numeric,e.model.valueSource);
     // Display labels never change the raw state, numeric thresholds or actions.
     const original=brightness==null ? e.model.value : brightness+' %';
-    const label=!e.model.showValue ? '' : rule.label ? rule.label.replaceAll('{value}',()=>original) : original;
-    e.state.textContent=label;
+    const template=e.model.showValue ? rule.label || '{value}' : '';
+    const suffix=e.model.playerSuffix, playerColor=e.appearance.secondary_entity_color;
+    if (suffix && playerColor) {
+      // Colour just the inline player count, including inside a custom label.
+      const [first,...parts]=template.split('{value}');
+      e.state.textContent=first;
+      for (const part of parts) {
+        const count=document.createElement('span');
+        count.textContent=suffix;
+        count.style.color=playerColor;
+        e.state.append(original.slice(0,-suffix.length),count,part);
+      }
+    } else e.state.textContent=template.replaceAll('{value}',()=>original);
+    const label=e.state.textContent;
     e.state.hidden=!label;
     e.button.setAttribute('aria-label',[e.accessibleName,label,...e.model.lines].filter(Boolean).join(', '));
     renderIcon(e.icon,rule.icon_source || e.model.icon);
