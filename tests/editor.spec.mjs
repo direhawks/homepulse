@@ -460,6 +460,71 @@ test('Group spacing accepts zero, keeps per-group overrides, and returns to auto
   expect(await spacing()).toBe(automatic);
 });
 
+test('Four outer margins share values across panels, survive YAML and reset without changing inner spacing', async ({page}) => {
+  const scale = key => editor(page).locator(`[data-scale="appearance.margin_${key}"]`);
+  const number = key => field(page,'appearance.margin_'+key);
+  const reset = key => command(page,'reset-appearance.margin_'+key);
+  const saved = () => card(page).evaluate(el=>el.cfg.appearance);
+  await openPanel(page,'global','card');
+  const sides=['top','right','bottom','left'];
+  for (const side of sides) {
+    await expect(scale(side)).toHaveValue('0');
+    await expect(number(side)).toHaveValue('0');
+  }
+  await field(page,'card_margin.bottom').fill('7');
+  await scale('bottom').press('ArrowRight');
+  await expect(number('bottom')).toHaveValue('1');
+  for (const [i,side] of sides.entries()) {
+    await number(side).fill(String(5+i));
+    await expect(scale(side)).toHaveValue(String(5+i));
+  }
+  await expect(card(page)).toHaveCSS('padding','5px 6px 7px 8px');
+  await scale('bottom').press('End');
+  await expect(number('bottom')).toHaveValue('64');
+  await page.locator('#config').click();
+  await expect(page.locator('#code')).toHaveValue(/^  margin_bottom: 64$/m);
+  await page.locator('#apply').click();
+  await page.reload();
+  await expect(card(page)).toHaveCSS('padding','5px 6px 64px 8px');
+  await page.locator('#edit').click();
+  await openPanel(page,'global','space');
+  await expect(scale('bottom')).toHaveAccessibleName('Kort · Bund');
+  await expect(number('bottom')).toHaveValue('64');
+  await reset('bottom');
+  expect(await saved()).toEqual({margin_top:5,margin_right:6,margin_left:8});
+  await openPanel(page,'global','card');
+  await field(page,'language').selectOption('en');
+  await expect(scale('bottom')).toHaveAccessibleName('Card · Bottom');
+  await expect(number('bottom')).toHaveValue('0');
+  await number('top').fill('');
+  await number('top').blur();
+  await expect(scale('top')).toHaveValue('0');
+  await reset('left');
+  await reset('right');
+  expect(await saved()).toBeUndefined();
+  await expect(field(page,'card_margin.bottom')).toHaveValue('7');
+});
+
+test('Button margin sliders inherit on each side and never change the outer card margins',async({page})=>{
+  const slider=editor(page).locator('[data-scale="style.margin_bottom"]');
+  await openPanel(page,'global','space');
+  await field(page,'appearance.margin_bottom').fill('19');
+  await field(page,'style.margin_bottom').fill('6');
+  await openPanel(page,'group','space');
+  await expect(editor(page).locator('[data-scale^="appearance."]')).toHaveCount(0);
+  await expect(slider).toHaveValue('6');
+  await slider.press('ArrowRight');
+  await openPanel(page,'item','space');
+  await expect(slider).toHaveValue('7');
+  await slider.press('Home');
+  await expect(field(page,'style.margin_bottom')).toHaveValue('0');
+  await expect(control(page,'1:0').locator('..')).toHaveCSS('margin-bottom','0px');
+  await command(page,'reset-margin_bottom');
+  await expect(slider).toHaveValue('7');
+  await expect(control(page,'1:0').locator('..')).toHaveCSS('margin-bottom','7px');
+  await expect(card(page)).toHaveCSS('padding-bottom','19px');
+});
+
 test('Card margins start at zero and the optional card title can be enabled or hidden', async ({page}) => {
   const main = card(page).locator('main');
   const title = card(page).locator('header');

@@ -324,7 +324,7 @@ class HomePulseEditor extends HTMLElement {
         : group ? t('Gælder kun her. Knapper med egne værdier beholder dem.','Only applies here. Buttons retain individual settings.')
         : t('Følger gruppen, indtil du ændrer et felt.','Inherits group settings until a field is changed.');
       return `${back('prev',name)}<div class="stitle">${icon(symbol)}<strong>${label}</strong></div>
-        ${style.includes(key)?`<small>${hint}</small>`:''}
+        ${style.includes(key) && !(all && key==='space')?`<small>${hint}</small>`:''}
         <div class="area" data-fields="${key}">${style.includes(key)?panels.style(key):panels[key]()}</div>`;
     }
     this.panel = null;
@@ -419,7 +419,8 @@ class HomePulseEditor extends HTMLElement {
             'type="number" min="100" max="4096" placeholder="Auto"')}
         </div>
         <div class="line"><small>${t('Tomme felter følger kolonnen og indholdet.', 'Empty fields follow the column and content.')}</small>${button('auto-size', 'Auto')}</div>
-        <h3>${t('Kortets marginer i px','Card margins in px')}</h3>
+        ${outerMargins()}
+        <h3>${t('Indvendig afstand i px','Inner spacing in px')}</h3>
         <div class="four">${Object.entries(sides).map(([side,label]) =>
           field('card_margin.' + side, label, config.card_margin?.[side] ?? 0, 'type="number" min="0" max="64"')).join('')}</div>
         <div class="line"><small>${t('Afstand fra kortets kant til knapperne.', 'Space between the card edge and the buttons.')}</small>
@@ -456,8 +457,20 @@ class HomePulseEditor extends HTMLElement {
     const visible = hpVisibility(config,all ? null : g,all || group ? null : item);
     const resetLabel = all ? t('Brug standard','Use default') : group
       ? t('Følg alle knapper','Use global setting') : t('Følg gruppen','Use group setting');
-    const reset = (key,label,settings=target.style) => `<button type="button" class="restore" data-cmd="reset-${key}"
+    const reset = (key,label,settings=target.style,command=key) => `<button type="button" class="restore" data-cmd="reset-${command}"
       aria-label="${resetLabel} · ${label}" title="${resetLabel}" ${settings?.[key] == null ? 'disabled' : ''}>↺</button>`;
+    const outerMargins = () => `<h3>${t('Kortets ydre marginer i px','Outer card margins in px')}</h3>
+      <small>${t('Ekstra luft omkring kortet. Bund giver mere plads til det næste kort.',
+        'Extra space around the card. Bottom adds space before the next card.')}</small>
+      ${Object.entries(sides).map(([side,label])=>{
+        const key='margin_'+side, path='appearance.'+key;
+        const bounds=`min="0" max="64" value="${hpOuterMargin(config,side)}"`;
+        const name = t('Kort','Card')+' · '+label;
+        return `<div class="scale"><span>${label}</span>
+          <input type="range" ${bounds} data-scale="${path}" aria-label="${name}">
+          <input type="number" ${bounds} name="${path}" aria-label="${name} (px)">
+          ${reset(key,name,config.appearance || {},path)}</div>`;
+      }).join('')}`;
     const showInfo = (key, label) => `<div class="property info-toggle">
       <label class="check"><input type="checkbox" name="${key}" ${visible[key] !== false ? 'checked' : ''}>${label}</label>
       ${reset(key,label,target)}</div>`;
@@ -613,7 +626,8 @@ class HomePulseEditor extends HTMLElement {
         </div>
         <small>${t('Under Tilstande og grænseværdier kan du ændre skyderens farve efter lydstyrken.',
           'Use States and thresholds to change the slider colour with the volume.')}</small>`;
-      return `<h3>${t('Afstand og form i px','Spacing and shape in px')}</h3>
+      return `${all ? outerMargins() : ''}
+        <h3>${t('Knappernes afstand og form i px','Button spacing and shape in px')}</h3>
         <div class="two">
           ${number('min_height',t('Min. højde','Min height'),volume ? 48 : light ? 52 : 80,32,320)}
           ${number('radius',t('Hjørneradius','Corner radius'),11)}
@@ -621,8 +635,8 @@ class HomePulseEditor extends HTMLElement {
           ${number('gap',t('Mellemrum','Gap'),volume ? 2 : 4)}
           ${number('icon_gap',t('Luft efter ikon','Gap after icon'),volume ? 5 : 3)}
         </div>
-        <h3>${t('Ydre marginer i px','Outer margins in px')}</h3>
-        <div class="two">${Object.entries(sides).map(([side,label]) => number('margin_' + side,label,0)).join('')}</div>`;
+        <h3>${t('Knappernes ydre marginer i px','Outer button margins in px')}</h3>
+        ${Object.entries(sides).map(([side,label]) => number('margin_' + side,label,0,0,64,true)).join('')}`;
     };
 
     const actionPanel = () => {
@@ -810,7 +824,7 @@ class HomePulseEditor extends HTMLElement {
       this.item[scope].confirmation = value ? {text:value} : true;
       return this.commit();
     }
-    if (scope === 'style' || scope === 'card_margin') {
+    if (scope === 'style' || scope === 'card_margin' || scope === 'appearance') {
       // Only save the changed field. Copying effective values would freeze inherited settings.
       const owner = scope === 'style' ? this.styleTarget : this.config;
       const settings = owner[scope] ??= {};
@@ -826,7 +840,7 @@ class HomePulseEditor extends HTMLElement {
           if (!effective[key]) root.querySelector(`[name="style.${key}"]`).value=value;
         }
       }
-      if (scope === 'style') root.querySelector(`[data-cmd="reset-${key}"]`).disabled = false;
+      if (scope !== 'card_margin') root.querySelector(`[data-cmd="reset-${scope==='style' ? key : path}"]`).disabled = false;
       return this.commit();
     }
     const target = isCard ? this.config : scope === 'group' ? this.group
@@ -872,6 +886,12 @@ class HomePulseEditor extends HTMLElement {
     }
     if (cmd === 'clear-margins') {
       delete this.config.card_margin;
+      return this.commit(true);
+    }
+    if (cmd?.startsWith('reset-appearance.')) {
+      const appearance = this.config.appearance;
+      delete appearance[cmd.split('.')[1]];
+      if (!Object.keys(appearance).length) delete this.config.appearance;
       return this.commit(true);
     }
     if (cmd === 'clear-group.columns') {
