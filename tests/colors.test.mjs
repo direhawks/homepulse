@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 
 const api=runInNewContext(readFileSync(new URL('../src/core.js',import.meta.url),'utf8')+
-  '\n({model,hpResolveRules,hpSuggestedStates,hpLocalIconPath,hpVisibility})');
+  '\n({model,hpResolveRules,hpSecondaryColor,hpSuggestedStates,hpLocalIconPath,hpVisibility})');
 const item={entity:'sensor.unit',secondary_entity:'sensor.aux'};
 const display=(kind,main,aux,lang='da')=>api.model({...item,kind},{
   'sensor.unit':{state:main}, 'sensor.aux':{state:aux}
@@ -32,6 +32,53 @@ test('Dedicated reading colours coexist with the original text fallback and thre
   assert.equal(text('secondary',80),red);
   delete all.style.secondary_entity_color;
   assert.equal(text('secondary'),red);
+});
+
+test('Secondary thresholds use only the selected raw value and fall back per scope',()=>{
+  const card={style:{secondary_entity_color:blue,secondary_thresholds:[
+    {min:25,text:red},{min:-3.5,text:yellow},{min:0,text:green},{min:23,text:'invalid'},null
+  ],secondary2_state_colors:[{state:false,text:red},{state:'UNAVAILABLE',text:yellow}]}};
+  const group={style:{secondary_thresholds:[{min:22,text:blue}],secondary2_entity_color:green}};
+  const button={style:{secondary_state_colors:[{state:'unknown',text:yellow}],
+    secondary2_state_colors:[{state:'Off',text:blue}],secondary2_thresholds:'invalid'}};
+  const pick=(source,state,n,...owners)=>api.hpSecondaryColor([card,...owners],source,state,n);
+  for(const [n,c] of [[-4,blue],[-3.5,yellow],[0,green],[24.99,green],[25,red]]) {
+    assert.equal(pick('secondary',String(n),n),c);
+  }
+  assert.equal(pick('secondary','25',25,group,button),blue);
+  assert.equal(pick('secondary','unknown',null,group,button),yellow);
+  assert.equal(pick('secondary2','off',null),red);
+  assert.equal(pick('secondary2','off',null,group),green);
+  assert.equal(pick('secondary2','off',null,group,button),blue);
+  assert.equal(pick('secondary2','unavailable',null),yellow);
+  assert.equal(pick('secondary2','25',25),undefined);
+});
+
+test('Suggested states and rule inputs come from the selected secondary entity, even when hidden',()=>{
+  const button={...item,kind:'game',secondary2_entity:'select.stage',show_secondary:false};
+  const data={'sensor.unit':{state:'on'},'sensor.aux':{state:'0'},'select.stage':{state:'HEATING',attributes:{options:['Cooling','Heating']}}};
+  const suggestions=source=>[...api.hpSuggestedStates([button],data,source)].sort();
+  assert.deepEqual(suggestions('secondary'),['unavailable','unknown']);
+  assert.deepEqual(suggestions('secondary2'),['cooling','heating','unavailable','unknown']);
+  for(const lang of ['da','en']){
+    const {inputs}=api.model(button,data,lang);
+    assert.deepEqual({...inputs.secondary},{status:'0',numeric:0});
+    assert.deepEqual({...inputs.secondary2},{status:'heating',numeric:null});
+  }
+  delete data['select.stage'];
+  assert.equal(api.model(button,data).inputs.secondary2.status,'unavailable');
+});
+
+test('Secondary rules on the main line cannot replace icons, labels or the primary status',()=>{
+  const owner={style:{state_colors:[{state:'on',icon:blue,label:'Active',text:yellow}],
+    secondary_thresholds:[{min:2,text:green,icon:red,label:'Other',icon_source:'mdi:alarm'}]}};
+  const resolve=(state,number)=>({...api.hpResolveRules([owner],'on',80,'secondary',{status:state,numeric:number})});
+  assert.deepEqual(resolve('2',2),{icon:blue,label:'Active',text:green});
+  assert.deepEqual(resolve('unknown',null),{icon:blue,label:'Active',text:yellow});
+  const group={style:{secondary_color:red}};
+  assert.equal(api.hpResolveRules([owner,group],'on',80,'secondary',{status:'2',numeric:2}).text,green);
+  assert.equal(api.hpResolveRules([owner,group],'on',80,'secondary',{status:'1',numeric:1}).text,red);
+  assert.deepEqual(colors([owner],'on',80),{icon:blue,label:'Active',text:yellow});
 });
 
 test('Alarm merges the two inputs and game phases do not depend on translation or player count',()=>{

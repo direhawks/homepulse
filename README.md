@@ -4,9 +4,9 @@ A Home Assistant dashboard card for controlling lights and devices and checking 
 
 <img src="assets/homepulse.png" width="916" alt="HomePulse greenhouse dashboard alongside its expandable group tree">
 
-*A fictional greenhouse using simulated readings. The grow lights show a lux sensor under each name and hide the brightness percentage. See the [example configuration](demo/showcase.json).*
+*A fictional greenhouse using simulated readings. Each grow light shows the measured light level and soil moisture. The two colours change independently. See the [example configuration](demo/showcase.json).*
 
-<!-- preview-digest: c6b8217b45349e16507d67b2c7cdcbe3d303fc1a3ddc8f43cfbbe2cbb1f8935b -->
+<!-- preview-digest: c449626875f91f22a9f7f5f2cd4d38202b2baa09815a822b7065b0f6d708f44d -->
 
 ## Installation
 
@@ -26,7 +26,9 @@ Add **HomePulse** in the dashboard editor. Leave width and height on Auto to fit
 
 Each button inherits settings from its group, then the card. Use ↺ to reset a single field. Names and secondary text support 9–160 px. Icons support 12–512 px and scale down to fit the button.
 
-**States and thresholds** lets you set display text (`label`), an icon (`icon_source`), icon tint (`icon`) and text colour (`text`) independently. Use `On · {value}` to keep a light's brightness visible. The underlying HA state stays unchanged. The highest matching numeric minimum wins for each field.
+In **States and thresholds**, choose **Secondary 1** or **Secondary 2** to colour each reading by its own HA state or number. In YAML, use `secondary_state_colors` and `secondary_thresholds` under `style`, or `secondary2_state_colors` and `secondary2_thresholds` for the second reading. The highest matching minimum wins at each level.
+
+**Primary** lets you set display text (`label`), an icon (`icon_source`), icon tint (`icon`) and text colour (`text`) independently. Use `On · {value}` to keep a light's brightness visible. The underlying HA state stays unchanged.
 
 Pick an icon, enter an HA icon name or upload a PNG, JPEG, GIF, SVG or WebP up to 4 MB. GIFs and self-contained, script-free SVGs retain animation. For a fan that only spins when on, set a still button icon and an animated `icon_source` for `on`.
 
@@ -57,7 +59,14 @@ groups:
     show_primary: false
     style:
       icon_size: 26
-      secondary_entity_color: "#9edac0"
+      secondary_entity_color: "#ffc374"
+      secondary_thresholds:
+        - {min: 6000, text: "#99dfb5"}
+      secondary2_entity_color: "#f39591"
+      secondary2_thresholds:
+        - {min: 35, text: "#81caff"}
+      secondary2_state_colors:
+        - {state: "unavailable", text: "#9ca6b2"}
       slider_height: 8
       slider_color: "#8fdaac"
       transition_ms: 100
@@ -65,6 +74,7 @@ groups:
       - kind: light
         entity: light.basil
         secondary_entity: sensor.basil_lux
+        secondary2_entity: sensor.basil_soil_moisture
         name: Basil
         icon: mdi:leaf
         style:
