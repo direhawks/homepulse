@@ -26,6 +26,14 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Reject private files and build output
+        run: |
+          set -euo pipefail
+          tracked=$(git ls-files)
+          if grep -Eq '(^|/)(dist|node_modules|__pycache__|playwright-report|test-results)/|(^|/)(\.env(\..*)?|secrets\.ya?ml|id_rsa|id_ed25519)$|\.(p12|pfx|key|pem)$' <<< "$tracked"; then
+            echo "::error::Remove private files or generated output from Git."
+            exit 1
+          fi
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
@@ -85,13 +93,13 @@ jobs:
           package-manager-cache: false
       - run: npm ci
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
-      - name: Test kort og editor i Chromium
-        run: npm run test:browser
       - name: Kontrollér README og skærmbillede
         run: |
           grep -Fq 'assets/homepulse.png' README.md
           npm run screenshot:check
+      - run: npx playwright install --with-deps chromium
+      - name: Test kort og editor i Chromium
+        run: npm run test:browser
       - id: hash
         run: echo "bundle=$(sha256sum dist/homepulse-card.js | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
@@ -103,6 +111,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
+      pull-requests: read
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -128,3 +137,24 @@ jobs:
             jq -e '(.isDraft or .isPrerelease | not) and ([.assets[].name] == ["homepulse-card.js"])'
           gh release download "$TAG" --pattern homepulse-card.js --dir verify
           cmp homepulse-card.js verify/homepulse-card.js
+      - name: Remove unchanged branches from merged pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          gh api --paginate "$repo/pulls?state=open&per_page=100" |
+            jq -r '.[] | .base.ref, .head.ref' > "$RUNNER_TEMP/active"
+          gh api "$repo/pulls?base=main&state=closed&per_page=100" |
+            jq -r --arg repo "$GITHUB_REPOSITORY" '.[] | select(.merged_at and .head.repo.full_name == $repo) | [.head.ref,.head.sha] | @tsv' > "$RUNNER_TEMP/merged"
+          gh api --paginate "$repo/branches?per_page=100" |
+            jq -r '.[] | select(.protected == false) | [.name,.commit.sha] | @tsv' > "$RUNNER_TEMP/branches"
+          git init -q --bare "$RUNNER_TEMP/cleanup.git"
+          cd "$RUNNER_TEMP/cleanup.git"
+          while IFS=$'\t' read -r branch sha; do
+            [[ "$branch" =~ ^(feature|docs|maintenance)/[a-zA-Z0-9._-]+$ ]] || continue
+            grep -Fxq -- "$branch" "$RUNNER_TEMP/active" && continue
+            grep -Fxq -- "$branch"$'\t'"$sha" "$RUNNER_TEMP/merged" || continue
+            ref="refs/heads/$branch"
+            git -c credential.helper='!gh auth git-credential' push --force-with-lease="$ref:$sha" "https://github.com/$GITHUB_REPOSITORY.git" ":$ref"
+          done < "$RUNNER_TEMP/branches"
