@@ -6,7 +6,7 @@ A Home Assistant dashboard card for lights, speakers, clocks, switches and senso
 
 *A fictional greenhouse with a world clock, grow lights, sensor readings and a speaker. See the [example configuration](demo/showcase.json).*
 
-<!-- preview-digest: 3b4e8497c1c84e799a4c647c40139e29297107012cb74b830acbabb5c81ea908 -->
+<!-- preview-digest: 8755e4d80bd36123f5203997d2881d90e873cec5fb64b1589f0e5bb658dc89b8 -->
 
 ## Installation
 
@@ -102,6 +102,16 @@ Each button inherits settings from its group, then the card. Use ↺ to reset a 
 In **States and thresholds**, choose **Secondary 1** or **Secondary 2** to colour each reading by its own HA state or number. In YAML, use `secondary_state_colors` and `secondary_thresholds` under `style`, or `secondary2_state_colors` and `secondary2_thresholds` for the second reading. The highest matching minimum wins at each level.
 
 **Primary** lets you set display text (`label`), an icon (`icon_source`), icon tint (`icon`) and text colour (`text`) independently. Use `On · {value}` to keep a light's brightness visible. The underlying HA state stays unchanged.
+
+Use **Primary → States → Background** to highlight an active button. Clear **Icon colour** where it was set to preserve the original artwork. The following group rule gives active buttons an amber background even when their usual fill is transparent. The same fields work in `thresholds`. A matching colour defaults to 100% opacity, and the normal fill returns when the rule stops matching.
+
+```yaml
+style:
+  state_colors:
+    - state: 'on'
+      background: "#FF9800"
+      background_opacity: 40
+```
 
 Pick an icon, enter an HA icon name or upload a PNG, JPEG, GIF, SVG or WebP up to 4 MB. GIFs and self-contained, script-free SVGs retain animation. For a fan that only spins when on, set a still button icon and an animated `icon_source` for `on`.
 

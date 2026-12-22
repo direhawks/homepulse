@@ -373,7 +373,7 @@ function hpIconType(value) {
   return null;
 }
 
-const hpRuleKeys = ['text','icon','icon_source','label','fill'];
+const hpRuleKeys = ['text','icon','icon_source','label','fill','background','background_opacity'];
 
 const hpValidColor = value => typeof value==='string' && /^#[0-9a-f]{6}$/i.test(value);
 
@@ -384,6 +384,10 @@ function hpApplyRules(resolved,style,state,number,prefix='') {
   const accepted = (channel,value) => {
     if (channel==='label') return typeof value==='string' && value.trim();
     if (channel==='icon_source') return hpIconType(value);
+    if (channel==='background_opacity') {
+      const percent=hpNumber(value);
+      return percent!==null && percent>=0 && percent<=100;
+    }
     return hpValidColor(value);
   };
   const states=style[prefix+'state_colors'];

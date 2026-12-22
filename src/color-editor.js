@@ -15,7 +15,7 @@ class HomePulseColorEditor extends HTMLElement {
         // Commit through the native change event, including its new baseline for clearing.
         e.preventDefault();
         e.target.blur();
-      } else if (e.target.matches('[data-hex]')) {
+      } else if (e.target.matches('[data-hex],[type=number]')) {
         e.preventDefault();
         this.input(e.target,true);
       }
@@ -130,9 +130,12 @@ class HomePulseColorEditor extends HTMLElement {
           'Use the raw HA value for custom states. Include {value} in the display text to keep the original reading.');
     const volumeHint=numeric && !this.rulePrefix && this.hasVolume
       ? t(' Lydstyrke måles i procent fra 0 til 100.', ' Volume is measured from 0 to 100%.') : '';
+    const backgroundHint=this.rulePrefix ? '' :
+      t(' Vælg Baggrund og nulstil Ikonfarve for at bevare billedets egne farver.',
+        ' Choose Background and reset Icon colour to keep the original image colours.');
     const hint=numeric?t('Fra og med, fx 80','Minimum, e.g. 80'):t('Egen tilstand, fx standby','Custom state, e.g. standby');
     return `<details data-kind="${kind}">
-      <summary>${title}</summary><p>${help}${volumeHint}</p>
+      <summary>${title}</summary><p>${help}${volumeHint}${backgroundHint}</p>
       <div class="add"><input data-new aria-label="${hint}" placeholder="${hint}" ${numeric?'inputmode="decimal"':''}>
         <button type="button" data-add>+ ${t('Tilføj','Add')}</button></div>
       <div role="status"></div>
@@ -156,6 +159,7 @@ class HomePulseColorEditor extends HTMLElement {
       <button type="button" data-remove aria-label="${t('Fjern','Remove')} ${name}">${t('Fjern','Remove')}</button></div>`;
     const text=field('text',t('Tekstfarve','Text colour'));
     if (this.rulePrefix) return `<div data-rule="${esc(value)}">${header}${text}</div>`;
+    const opacity=t('Opacitet (%)','Opacity (%)');
     return `<div data-rule="${esc(value)}">${header}
       <div class="caption">
         <label><span>${t('Visningstekst','Display text')}</span>
@@ -171,7 +175,18 @@ class HomePulseColorEditor extends HTMLElement {
         <button type="button" data-reset-icon aria-label="${t('Nulstil ikon','Reset icon')} · ${name}" title="${t('Nulstil ikon','Reset icon')}">↺</button>
       </div>
       <div data-error aria-live="polite"></div>
-      <div class="channels">${text}${field('icon',t('Ikonfarve','Icon colour'))}</div>
+      <div class="channels">
+        ${text}${field('icon',t('Ikonfarve','Icon colour'))}
+        ${field('background',t('Baggrund','Background'))}
+        <div data-channel="background_opacity">
+          <span>${opacity}</span>
+          <div class="field opacity">
+            <input type="range" min="0" max="100" aria-label="${name} · ${opacity}">
+            <input type="number" min="0" max="100" aria-label="${name} · ${opacity}">
+            <button type="button" aria-label="${t('Nulstil','Reset')} ${name} · ${opacity}" title="${t('Nulstil','Reset')}">↺</button>
+          </div>
+        </div>
+      </div>
       ${this.hasVolume ? field('fill',t('Lydstyrkeskyder','Volume slider')) : ''}
     </div>`;
   }
@@ -254,11 +269,16 @@ class HomePulseColorEditor extends HTMLElement {
     row.querySelector('[data-remove]').hidden=fixed;
     if (!this.rulePrefix) this.syncPrimary(row,active,rule,effective);
     for (const cell of row.querySelectorAll('[data-channel]')) {
-      const channel=cell.dataset.channel, hex=cell.querySelector('[data-hex]');
-      const picker=cell.querySelector('[type=color]');
+      const channel=cell.dataset.channel;
       const local=rule?.[channel];
-      const color=effective[channel];
       cell.querySelector('button').disabled=local==null;
+      if (channel==='background_opacity') {
+        const opacity=effective[channel] ?? 100;
+        for (const input of cell.querySelectorAll('input')) if (input!==active) input.value=opacity;
+        continue;
+      }
+      const hex=cell.querySelector('[data-hex]'), picker=cell.querySelector('[type=color]');
+      const color=effective[channel];
       picker.value=color || '#88bbff';
       cell.classList.toggle('empty',!color);
       hex.placeholder=local?'Auto':color || 'Auto';
@@ -312,6 +332,15 @@ class HomePulseColorEditor extends HTMLElement {
       return;
     }
     const channel=input.closest('[data-channel]').dataset.channel;
+    if (channel==='background_opacity') {
+      if (input.value==='') {
+        if (final) this.save(row,channel,null);
+        return;
+      }
+      if (!final && !input.validity.valid) return;
+      const opacity=Math.max(0,Math.min(100,Math.round(input.valueAsNumber)));
+      return this.save(row,channel,opacity,final ? null : input);
+    }
     const value=input.value.trim().replace(/^#/,'');
     if (!value) {
       if(final) this.save(row,channel,null);
@@ -334,9 +363,9 @@ class HomePulseColorEditor extends HTMLElement {
       row.querySelector('[data-error]').textContent='';
     }
     if (!channel) { for (const key of hpRuleKeys) delete entry[key]; }
-    else if (value) entry[channel]=value;
+    else if (value!=null && value!=='') entry[channel]=value;
     else delete entry[channel];
-    const remove=!hpRuleKeys.some(key=>entry[key]);
+    const remove=!hpRuleKeys.some(key=>entry[key]!=null && entry[key]!=='');
     if (remove) {
       if (rule) rules.splice(rules.indexOf(rule),1);
       if (!rules.length && this.owner.style) {
@@ -404,6 +433,9 @@ class HomePulseColorEditor extends HTMLElement {
     .field:has(input:focus-visible){outline:2px solid var(--link);outline-offset:1px}
     .field input:focus-visible{outline:none}
     .field button{border:0;padding:0;font-size:17px}
+    .field.opacity{grid-template-columns:1fr 44px 30px}
+    .opacity input{width:100%;margin:0;padding:2px;border:0;accent-color:var(--link)}
+    .opacity [type=range]{cursor:pointer}
     label{display:grid;place-items:center;position:relative}
     [type=color]{padding:0;cursor:pointer;width:100%;border:0}
     [type=color]::-webkit-color-swatch{border:0;border-radius:5px}

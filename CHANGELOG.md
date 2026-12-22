@@ -1,5 +1,10 @@
 # HomePulse
 
+## 1.9.0
+
+- Set a background colour and opacity for individual states and numeric thresholds. Apply the rule to the entire card's buttons, one group or a single button.
+- Highlight active buttons while preserving multicolour images and animation. State backgrounds can appear on otherwise transparent buttons. The previous background returns automatically when the state changes.
+
 ## 1.8.0
 
 - Show On/Off (Til/Fra) under the Theme selector, independently of any HACS update entity. Original is Off. Other profiles are On.

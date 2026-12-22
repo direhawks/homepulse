@@ -409,7 +409,7 @@ class HomePulseCard extends HTMLElement {
         const tile = box.querySelector('.tile');
         tile.dataset.kind=item.kind || 'button';
         const entry = {item:{...item,...hpVisibility(config,g,item)},
-          button:box.querySelector('button'),slider:box.querySelector('input'),tile,
+          button:box.querySelector('button'),slider:box.querySelector('input'),tile,baseColor:appearance.background_color,
           name:box.querySelector('.name'),icon:box.querySelector('.icon'),state:box.querySelector('.state'),
           extra:box.querySelector('.extra'),group:g.title,owners:[config,g,item]};
         tile.classList.toggle('no-border',entry.item.show_border === false);
@@ -519,6 +519,12 @@ class HomePulseCard extends HTMLElement {
   applyRules(e,level) {
     const {valueSource,inputs}=e.model;
     const rule=hpResolveRules(e.owners,e.model.status,level ?? e.model.numeric,valueSource,inputs[valueSource]);
+    // A matched colour must also work on normally transparent buttons. Removing
+    // this override restores the original fill, including theme and opacity.
+    if (rule.background || rule.background_opacity!=null) {
+      const color=rule.background || e.baseColor || 'var(--tile-base)';
+      e.tile.style.setProperty('--hp-rule-background',hpTint(color,Math.round(rule.background_opacity ?? 100)));
+    } else e.tile.style.removeProperty('--hp-rule-background');
     // Display labels never change the raw state, numeric thresholds or actions.
     const volume=e.item.kind==='volume';
     if (volume) e.slider.style.setProperty('--fill',rule.fill || hpVolumeDefaults.volume_color);
