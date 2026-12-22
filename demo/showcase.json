@@ -64,7 +64,7 @@
             {"min": 0, "icon_source": "mdi:water-alert", "icon": "#ffc374"},
             {"min": 150, "icon_source": "mdi:water-check", "icon": "#81caff"}
           ]}},
-          {"kind": "theme", "name": "Tema", "style": {"icon_color": "#ffc374"}},
+          {"kind": "theme", "name": "Tema", "theme_icon_on": "mdi:palette", "theme_icon_off": "mdi:palette-outline", "style": {"icon_color": "#ffc374"}},
           {"kind": "button", "entity": "sensor.demo_today", "name": "Brugt i dag", "icon": "mdi:water-outline"},
           {"kind": "button", "entity": "sensor.demo_wind", "name": "Vind", "icon": "mdi:weather-windy", "style": {"icon_color": "#99dfb5", "secondary_color": "#99dfb5"}},
           {"kind": "button", "entity": "sensor.demo_skylight", "name": "Tagvindue", "icon": "mdi:window-open-variant", "style": {"icon_color": "#99dfb5", "secondary_color": "#99dfb5"}},

@@ -547,10 +547,15 @@ class HomePulseCard extends HTMLElement {
     e.state.hidden=!label;
     e.name.parentElement.hidden=e.name.hidden && !label && !e.model.lines.length;
     e.button.setAttribute('aria-label',[e.accessibleName,label,...e.model.lines].filter(Boolean).join(', '));
-    renderIcon(e.icon,rule.icon_source || e.model.icon);
+    const theme=e.item.kind==='theme';
+    const choice=theme && e.item['theme_icon_'+e.model.status];
+    const selected=choice && hpIconType(choice);
+    const tint=selected && selected!=='icon' ? '' : rule.icon;
+    if (theme) e.icon.toggleAttribute('data-theme-icon',!!(selected || rule.icon_source));
+    renderIcon(e.icon,selected ? choice : rule.icon_source || e.model.icon);
     e.state.style.color=rule.text || '';
-    e.icon.style.setProperty('--icon-color',rule.icon || '');
-    e.icon.classList.toggle('tinted',!!rule.icon);
+    e.icon.style.setProperty('--icon-color',tint || '');
+    e.icon.classList.toggle('tinted',!!tint);
   }
   progress(e,n) {
     const progress=n==null ? 0 : e.maxVolume ? Math.min(100,n*100/e.maxVolume) : n;

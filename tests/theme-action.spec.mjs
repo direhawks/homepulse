@@ -111,3 +111,59 @@ test('selector reflects the active profile in Danish without calling HA',async({
   }
   expect(await calls(page)).toEqual([]);
 });
+
+test('Theme indicators follow profile updates without text, even under a theme icon pack',async({page})=>{
+  const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  await setup(page,{kind:'theme',show_primary:false,theme_icon_on:png,
+    theme_icon_off:'mdi:palette-outline',style:{icon_color:'#ff9800'}});
+  await installBridge(page);
+  await card(page).evaluate(el=>{
+    const sheet=new CSSStyleSheet();
+    sheet.replaceSync(`
+      .tile:not([data-kind=lock]) [data-item] .icon{background:red!important}
+      .tile:not([data-kind=lock]) [data-item] .icon>*{opacity:0!important}
+      .tile:not([data-kind=lock]) [data-item] .icon::before{content:""}
+    `);
+    el.shadowRoot.adoptedStyleSheets=[sheet];
+  });
+  const tile=button(page), icon=tile.locator('.icon');
+  await expect(icon.locator('ha-icon')).toHaveJSProperty('icon','mdi:palette-outline');
+  await expect(tile.locator('.state')).toBeHidden();
+  for (const active of [true,false,true]) {
+    await card(page).evaluate((el,on)=>el.setThemePulseState(on),active);
+    await expect(tile).toHaveAttribute('aria-pressed',String(active));
+    await expect(tile.locator('.state')).toBeHidden();
+    await expect(icon).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+    expect(await icon.evaluate(el=>getComputedStyle(el,'::before').content)).toBe('none');
+    const child=icon.locator(active?'img':'ha-icon');
+    await expect(child).toHaveCSS('opacity','1');
+    if (active) {
+      await expect(child).toBeVisible();
+      await expect(child).toHaveJSProperty('naturalWidth',1);
+      await expect(child).toHaveAttribute('src',png);
+    } else await expect(child).toHaveJSProperty('icon','mdi:palette-outline');
+  }
+  await tile.press('Enter');
+  await tile.press('Shift+Enter');
+  expect(await calls(page)).toEqual(['menu','calibrate']);
+});
+
+test('An unset theme state follows existing rules or the normal icon and skin',async({page})=>{
+  const item={kind:'theme',icon:'mdi:flower',theme_icon_on:'mdi:palette',
+    style:{state_colors:[{state:'on',icon_source:'mdi:star'}]}};
+  await setup(page,item);
+  const icon=button(page).locator('.icon');
+  await expect(icon.locator('ha-icon')).toHaveJSProperty('icon','mdi:flower');
+  await expect(icon).not.toHaveAttribute('data-theme-icon');
+  await card(page).evaluate(el=>el.setThemePulseState(true));
+  await expect(icon.locator('ha-icon')).toHaveJSProperty('icon','mdi:palette');
+  await card(page).evaluate(el=>{
+    const cfg=structuredClone(el.cfg);
+    delete cfg.groups[0].items[0].theme_icon_on;
+    el.setConfig(cfg);
+  });
+  await expect(icon.locator('ha-icon')).toHaveJSProperty('icon','mdi:star');
+  await card(page).evaluate(el=>el.setThemePulseState(false));
+  await expect(icon.locator('ha-icon')).toHaveJSProperty('icon','mdi:flower');
+  await expect(icon).not.toHaveAttribute('data-theme-icon');
+});
