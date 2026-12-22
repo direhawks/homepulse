@@ -290,6 +290,10 @@ class HomePulseCard extends HTMLElement {
   set hass(value) {
     const prev = this._hass?.states;
     const zoneChanged = value?.config?.time_zone !== this._hass?.config?.time_zone;
+    if (value?.user?.id !== this._hass?.user?.id || value?.connection !== this._hass?.connection) {
+      const dialog = this.shadowRoot?.querySelector('themepulse-card');
+      if (dialog) dialog.hass = value;
+    }
     this._hass = value;
     if (!this.cfg) return;
     this.syncTheme();
@@ -390,6 +394,16 @@ class HomePulseCard extends HTMLElement {
           name:box.querySelector('.name'),icon:box.querySelector('.icon'),state:box.querySelector('.state'),
           extra:box.querySelector('.extra'),group:g.title,owners:[config,g,item]};
         tile.classList.toggle('no-border',entry.item.show_border === false);
+        const tap=getAction(item,'tap_action').action;
+        if (tap==='themepulse_menu' || tap==='themepulse_calibrate') {
+          entry.button.setAttribute('aria-haspopup','dialog');
+          if (getAction(item,'hold_action').action==='themepulse_calibrate') {
+            entry.button.setAttribute('aria-keyshortcuts','Shift+Enter');
+            entry.button.setAttribute('aria-description',this.lang==='da'
+              ? 'Hold inde eller brug Skift+Enter for at kalibrere.'
+              : 'Hold or press Shift+Enter to calibrate.');
+          }
+        }
         if (clock) this.clocks.push(hpClockView(entry,this.lang));
         if (entry.slider) {
           entry.slider.disabled=!!this._editing;
@@ -455,7 +469,8 @@ class HomePulseCard extends HTMLElement {
       for (const [source,input] of Object.entries(m.inputs)) {
         if (source!==m.valueSource) e.readingColors[source]=hpSecondaryColor(e.owners,source,input.status,input.numeric);
       }
-      const name = i.name || states[i.entity]?.attributes?.friendly_name || i.entity || (da?'Knap':'Button');
+      const name = i.name || (i.kind==='theme' ? (da?'Tema':'Theme') :
+        states[i.entity]?.attributes?.friendly_name || i.entity || (da?'Knap':'Button'));
       e.tile.dataset.tone=m.tone;
       e.name.textContent=name;
       e.name.hidden=i.show_name===false;

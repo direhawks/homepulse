@@ -15,7 +15,7 @@ assert.ok(Object.keys(fixture.states).every(key=>key.split('.')[1].startsWith('d
 const showcase=JSON.parse(readFileSync('demo/showcase.json','utf8'));
 const items=showcase.config.groups.flatMap(group=>group.items);
 assert.ok(Object.keys(showcase.states).every(key=>key.split('.')[1].startsWith('demo_')));
-assert.ok(items.every(item=>item.kind==='clock' ? !item.entity : Object.hasOwn(showcase.states,item.entity)));
+assert.ok(items.every(item=>['clock','theme'].includes(item.kind) ? !item.entity : Object.hasOwn(showcase.states,item.entity)));
 const png='assets/homepulse.png';
 const readme=readFileSync('README.md','utf8');
 const digest=()=>createHash('sha256').update(readFileSync(html)).update(JSON.stringify(showcase)).update(readFileSync(png)).digest('hex');

@@ -64,7 +64,7 @@
             {"min": 0, "icon_source": "mdi:water-alert", "icon": "#ffc374"},
             {"min": 150, "icon_source": "mdi:water-check", "icon": "#81caff"}
           ]}},
-          {"kind": "button", "entity": "sensor.demo_next_cycle", "name": "Vanding", "icon": "mdi:watering-can"},
+          {"kind": "theme", "name": "Tema", "style": {"icon_color": "#ffc374"}},
           {"kind": "button", "entity": "sensor.demo_today", "name": "Brugt i dag", "icon": "mdi:water-outline"},
           {"kind": "button", "entity": "sensor.demo_wind", "name": "Vind", "icon": "mdi:weather-windy", "style": {"icon_color": "#99dfb5", "secondary_color": "#99dfb5"}},
           {"kind": "button", "entity": "sensor.demo_skylight", "name": "Tagvindue", "icon": "mdi:window-open-variant", "style": {"icon_color": "#99dfb5", "secondary_color": "#99dfb5"}},
@@ -91,7 +91,6 @@
     "sensor.demo_chilli_soil": {"state": "24", "attributes": {"unit_of_measurement": "%"}},
     "sensor.demo_lemon_soil": {"state": "39", "attributes": {"unit_of_measurement": "%"}},
     "sensor.demo_tank": {"state": "248", "attributes": {"unit_of_measurement": "L"}},
-    "sensor.demo_next_cycle": {"state": "Kl. 18.30"},
     "sensor.demo_today": {"state": "8.5", "attributes": {"unit_of_measurement": "L"}},
     "sensor.demo_wind": {"state": "3.2", "attributes": {"unit_of_measurement": "m/s"}},
     "sensor.demo_skylight": {"state": "Åbent"},

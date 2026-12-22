@@ -1,5 +1,11 @@
 # HomePulse
 
+## 1.7.0
+
+- Add a **Theme selector** button to an existing group. Tap to open ThemePulse or hold for calibration. No entity or separate floating control is required.
+- Assign **Open ThemePulse** and **Calibrate dashboard** to custom gestures on other buttons.
+- Install ThemePulse 1.2.0 or newer in HACS to use these optional actions. Reload the dashboard after updating both cards.
+
 ## 1.6.0
 
 - Add a **Clock** without a sensor. Pick a primary time zone and up to three extra locations, six clock faces, 12 or 24 hours, optional seconds, and a Danish or English date. Set colours and sizes separately for each line type.

@@ -8,7 +8,7 @@ const hpIcons = [
   'mdi:lightbulb','mdi:lamp','mdi:floor-lamp','mdi:sofa','mdi:bed','mdi:ceiling-light',
   'mdi:television','mdi:desk','mdi:alarm-light','mdi:desktop-classic','mdi:power-socket-eu',
   'mdi:printer-3d','mdi:fan','mdi:fan-off','mdi:fridge','mdi:cctv','mdi:cctv-off',
-  'mdi:cloud-check','mdi:home','mdi:tree','mdi:weather-night','mdi:shower-head'
+  'mdi:cloud-check','mdi:home','mdi:tree','mdi:weather-night','mdi:shower-head','mdi:palette-outline'
 ];
 
 function hpIconPalette(selected) {
@@ -220,6 +220,7 @@ class HomePulseEditor extends HTMLElement {
   }
 
   itemLabel(item, i) {
+    if (item.kind === 'theme') return item.name || this.tr('Tema','Theme');
     if (item.kind === 'clock') return item.name || item.clock?.time_zone || this.tr('Ur ', 'Clock ') + (i + 1);
     return item.name || this._hass?.states?.[item.entity]?.attributes?.friendly_name ||
       item.entity || this.tr('Knap ', 'Button ') + (i + 1);
@@ -300,6 +301,7 @@ class HomePulseEditor extends HTMLElement {
     if (!this.styleScope) return this.tree(icon);
     const all = this.styleScope === 'global', group = this.styleScope === 'group';
     const clock = !all && !group && this.item.kind === 'clock';
+    const theme = !all && !group && this.item.kind === 'theme';
     const name = all ? t('Hele kortet','Whole card') : group ? this.groupLabel(this.group,this.g) : this.itemLabel(this.item,this.i);
     const title = all ? t('Kort','Card') : group ? t('Gruppe','Group') : t('Knap','Button');
     const description = all ? t('Standard for alle knapper','Defaults for all buttons') :
@@ -310,7 +312,7 @@ class HomePulseEditor extends HTMLElement {
       group: ['mdi:form-textbox',t('Navn og synlighed','Name and visibility')],
       layout: ['mdi:view-grid-outline',t('Layout og afstand','Layout and spacing')],
       order: ['mdi:sort-variant',t('Flyt, kopiér eller fjern gruppen','Move, copy or remove group')],
-      item: ['mdi:gesture-tap-button',clock ? t('Navn og type','Name and type') : t('Navn og entitet','Name and entity')],
+      item: ['mdi:gesture-tap-button',clock || theme ? t('Navn og type','Name and type') : t('Navn og entitet','Name and entity')],
       clock: ['mdi:clock-outline',t('Ur og tidszoner','Clock and time zones')],
       icon: ['mdi:image-outline',t('Ikon og billede','Icon and image')],
       extra: ['mdi:link-variant',t('Sekundære entiteter','Secondary entities')],
@@ -327,9 +329,10 @@ class HomePulseEditor extends HTMLElement {
       copy: ['mdi:content-copy',all ? t('Nulstil fælles stil','Reset global style') : t('Kopiér eller nulstil stil','Copy or reset style')]
     };
     const basics = all ? ['card','surface'] : group ? ['group','layout','order'] :
-      clock ? ['item','clock','move','actions'] : ['item','icon','extra','move','actions'];
+      clock ? ['item','clock','move','actions'] : theme ? ['item','icon','move','actions'] : ['item','icon','extra','move','actions'];
     const hasLights = all || (group ? this.group.layout === 'lights' || this.group.items.some(i=>i.kind==='light') : this.item.kind==='light');
-    const style = clock ? ['background','space','copy'] : ['visibility','background','sizes','colors','rules',...(hasLights?['slider']:[]),
+    const style = clock ? ['background','space','copy'] : theme ? ['background','sizes','colors','space','copy'] :
+      ['visibility','background','sizes','colors','rules',...(hasLights?['slider']:[]),
       ...(this.hasVolume?['volume']:[]),'space','copy'];
     const back = (go,text) => `<button type="button" class="back" data-go="${go}">${icon('mdi:arrow-left')}<span>${esc(text)}</span></button>`;
     const key = this.panel;
@@ -492,18 +495,25 @@ class HomePulseEditor extends HTMLElement {
     const showInfo = (key, label) => `<div class="property info-toggle">
       <label class="check"><input type="checkbox" name="${key}" ${visible[key] !== false ? 'checked' : ''}>${label}</label>
       ${reset(key,label,target)}</div>`;
+    const themeHelp = () => `<small>${t('Kræver ThemePulse 1.2.0 eller nyere i HACS. Du behøver hverken en entitet eller et separat ThemePulse-kort.',
+      'Requires ThemePulse 1.2.0 or later in HACS. No entity or separate ThemePulse card is needed.')}</small>`;
     const itemPanel = () => {
       const kinds = {
         button:t('Knap','Button'), light:t('Lampe','Light'), volume:t('Lydstyrke','Volume'), clock:t('Ur','Clock'), power:t('Elforbrug','Power'),
         camera:t('Kamera','Camera'), ping:'Ping', alarm:'Alarm', game:t('Spilserver','Game server'),
         printer:t('3D-printer','3D printer'), server:t('Serverbatteri','Server battery'),
-        log:t('Logfejl','Log errors'), backup:'Backup', lock:t('Lås','Lock')
+        log:t('Logfejl','Log errors'), backup:'Backup', lock:t('Lås','Lock'), theme:t('Temavælger','Theme selector')
       };
       const clock = item.kind === 'clock';
       const identity = `<div class="two">
           ${field('name', t('Knapnavn','Button name'), item.name, clock ? `placeholder="${t('Valgfrit','Optional')}"` : 'placeholder="Auto"')}
           ${select('kind', t('Type','Type'), kinds, item.kind || 'button')}
         </div>`;
+      if (item.kind==='theme') return `${identity}
+        ${showInfo('show_name',t('Vis knapnavn','Show button name'))}
+        <small>${t('Som standard åbner et tryk temavælgeren. Hold inde for at kalibrere dashboardet.',
+          'By default, tap to open the theme selector or hold to calibrate the dashboard.')}</small>
+        ${themeHelp()}`;
       if (clock) return `${identity}
         ${showInfo('show_name',t('Vis knapnavn','Show button name'))}
         <small>${t('Uret kræver ingen entitet. Vælg tidszoner, skrifttype og farver herunder.',
@@ -628,6 +638,7 @@ class HomePulseEditor extends HTMLElement {
 
     const stylePanel = key => {
       const light = item?.kind === 'light';
+      const theme = !all && !group && item?.kind==='theme';
       const volume = !all && !group && item?.kind === 'volume';
       const style = this.effectiveStyle;
       if (key === 'visibility') return `
@@ -656,11 +667,14 @@ class HomePulseEditor extends HTMLElement {
           button('paste-style',t('Indsæt stil','Paste style'), !this.clipboard)}
           ${button('reset-style',all ? t('Nulstil globale værdier','Reset global settings') : t('Nulstil','Reset'))}</div>`;
       if (key === 'sizes') return `${number('name_size', t('Knapnavn','Button name'), 13, ...hpTextRange, true)}
-        ${number('secondary_size', t('Sekundær tekst','Secondary text'), volume ? 11 : 12, ...hpTextRange, true)}
+        ${theme ? '' : number('secondary_size', t('Sekundær tekst','Secondary text'), volume ? 11 : 12, ...hpTextRange, true)}
         ${number('icon_size', t('Ikon','Icon'), light || volume ? 18 : 22, ...hpIconRange, true)}
         <small>${t(`Tekst op til ${hpTextRange[1]} px og ikoner op til ${hpIconRange[1]} px. Ikonet tilpasses knappens bredde.`,
           `Text up to ${hpTextRange[1]} px and icons up to ${hpIconRange[1]} px. Icons scale down to fit the button.`)}</small>`;
       if (key === 'colors') {
+        if (theme) return `<div class="two">
+          ${color('name_color',t('Knapnavn','Name'),this.lightTheme?'#202e3a':'#e9eef4')}
+          ${color('icon_color',t('Ikon','Icon'),'#dfb974')}</div>`;
         const status = this.lightTheme ? '#586978' : '#9ca6b2';
         return `<div class="three">
           ${color('name_color',t('Knapnavn','Name'),this.lightTheme?'#202e3a':'#e9eef4')}
@@ -732,7 +746,9 @@ class HomePulseEditor extends HTMLElement {
       const choices = {
         'more-info':t('Vis oplysninger','More info'), toggle:t('Skift tilstand','Toggle'),
         'perform-action':t('Kør handling','Perform action'), navigate:t('Åbn side','Navigate'),
-        popup:t('Åbn i popup','Open in popup'), none:t('Ingen handling','No action')
+        popup:t('Åbn i popup','Open in popup'),
+        themepulse_menu:t('Åbn ThemePulse','Open ThemePulse'),
+        themepulse_calibrate:t('Kalibrér dashboard','Calibrate dashboard'), none:t('Ingen handling','No action')
       };
       const json = (name, label) => `<label>${label}<textarea name="${key}.${name}" spellcheck="false"
         placeholder="{}" rows="2">${esc(action[name] ? JSON.stringify(action[name], null, 2) : '')}</textarea></label>`;
@@ -753,6 +769,7 @@ class HomePulseEditor extends HTMLElement {
         })}
         ${select(key + '.action', t('Handling','Action'),
           {'':t('Standard','Default') + ' · ' + (choices[automatic?.action] || choices.none), ...choices}, action.action || '')}
+        ${['themepulse_menu','themepulse_calibrate'].includes(action.action || automatic?.action) ? themeHelp() : ''}
         ${['toggle','more-info'].includes(action.action) ? entity(key + '.entity', t('Entitet','Entity'), action.entity, item.entity || 'Auto') : ''}
         ${action.action === 'navigate' ? field(key + '.navigation_path', t('Lokal sti','Local path'), action.navigation_path, 'placeholder="/lovelace/…"') : ''}
         ${action.action === 'popup' ? `
@@ -956,6 +973,14 @@ class HomePulseEditor extends HTMLElement {
       }
       root.querySelector(`[data-cmd="reset-${scope==='style' ? key : path}"]`).disabled = false;
       return this.commit();
+    }
+    if (path === 'kind' && value === 'theme' && this.item.kind !== 'theme') {
+      // Only an explicit conversion resets the bindings. Loading a saved selector
+      // or editing another property must keep custom gestures and styling.
+      for (const prop of ['entity','secondary_entity','secondary2_entity','tap_action','hold_action','double_tap_action','icon_tap_action']) {
+        delete this.item[prop];
+      }
+      this.gesture='tap_action';
     }
     if (path === 'kind' && value === 'clock' && !this.item.entity) delete this.item.entity;
     const target = isCard ? this.config : scope === 'group' ? this.group
