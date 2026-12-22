@@ -69,7 +69,7 @@
           {"kind": "button", "entity": "sensor.demo_wind", "name": "Vind", "icon": "mdi:weather-windy", "style": {"icon_color": "#99dfb5", "secondary_color": "#99dfb5"}},
           {"kind": "button", "entity": "sensor.demo_skylight", "name": "Tagvindue", "icon": "mdi:window-open-variant", "style": {"icon_color": "#99dfb5", "secondary_color": "#99dfb5"}},
           {"kind": "button", "entity": "switch.demo_fan", "name": "Ventilator", "icon": "mdi:fan", "tap_action": {"action": "toggle"}, "style": {"state_colors": [
-            {"state": "on", "label": "Kører", "icon_source": "mdi:fan", "text": "#99dfb5", "icon": "#99dfb5"},
+            {"state": "on", "label": "Kører", "background": "#2d7456", "background_opacity": 48, "icon_source": "mdi:fan", "text": "#99dfb5", "icon": "#99dfb5"},
             {"state": "off", "label": "Slukket", "icon_source": "mdi:fan-off", "text": "#f39591"}
           ]}}
         ]

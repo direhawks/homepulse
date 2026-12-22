@@ -221,3 +221,28 @@ test('Uploaded bitmaps survive malformed or remote sources in more specific rule
     assert.deepEqual(colors([local],'on',1),{});
   }
 });
+
+test('Rule backgrounds cascade independently of icon, text and zero opacity',()=>{
+  const all={style:{state_colors:[{state:'on',background:blue,background_opacity:40,text:green}]}};
+  const group={style:{state_colors:[{state:true,background:yellow}]}};
+  const button={style:{state_colors:[{state:'on',background_opacity:0,icon_source:'mdi:music'}]}};
+  assert.deepEqual(colors([all,group],'on'),{background:yellow,background_opacity:40,text:green});
+  assert.deepEqual(colors([all,group,button],'on'),{background:yellow,background_opacity:0,text:green,icon_source:'mdi:music'});
+  assert.deepEqual(colors([all,group,button],'off'),{});
+});
+
+test('Background thresholds choose each valid channel and ignore invalid overrides and secondary backgrounds',()=>{
+  const owner={style:{thresholds:[
+    {min:0,background:green,background_opacity:75},
+    {min:50,background:yellow},
+    {min:70,background_opacity:0},
+    {min:90,background:'var(--bad)',background_opacity:120}
+  ],secondary_state_colors:[{state:'on',background:red,background_opacity:15,text:blue}]}};
+  assert.deepEqual(colors([owner],'',49),{background:green,background_opacity:75});
+  assert.deepEqual(colors([owner],'',50),{background:yellow,background_opacity:75});
+  assert.deepEqual(colors([owner],'',90),{background:yellow,background_opacity:0});
+  assert.deepEqual({...api.hpResolveRules([owner],'',null,'secondary',{status:'on'})},{text:blue});
+  for (const invalid of [-1,101,'',false,NaN,null,'0.5; color:red']) {
+    assert.deepEqual(colors([{style:{state_colors:[{state:'on',background_opacity:invalid}]}}],'on'),{});
+  }
+});
