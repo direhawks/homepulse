@@ -322,7 +322,7 @@ class HomePulseEditor extends HTMLElement {
       visibility: ['mdi:eye-outline',t('Visning af navn og status','Name and status visibility')],
       sizes: ['mdi:format-size',t('Tekst- og ikonstørrelse','Text and icon sizes')],
       colors: ['mdi:palette-outline',t('Faste farver','Base colours')],
-      rules: ['mdi:palette-swatch-outline',t('Tilstande og grænseværdier','States and thresholds')],
+      rules: ['mdi:palette-swatch-outline',theme ? t('Tilstande','States') : t('Tilstande og grænseværdier','States and thresholds')],
       slider: ['mdi:tune-variant',t('Lysskyder og overgang','Light slider and fade')],
       volume: ['mdi:volume-high',t('Lydstyrke','Volume')],
       space: ['mdi:border-outside',t('Form, afstand og marginer','Shape, spacing and margins')],
@@ -331,7 +331,7 @@ class HomePulseEditor extends HTMLElement {
     const basics = all ? ['card','surface'] : group ? ['group','layout','order'] :
       clock ? ['item','clock','move','actions'] : theme ? ['item','icon','move','actions'] : ['item','icon','extra','move','actions'];
     const hasLights = all || (group ? this.group.layout === 'lights' || this.group.items.some(i=>i.kind==='light') : this.item.kind==='light');
-    const style = clock ? ['background','space','copy'] : theme ? ['background','sizes','colors','space','copy'] :
+    const style = clock ? ['background','space','copy'] : theme ? ['background','sizes','colors','rules','space','copy'] :
       ['visibility','background','sizes','colors','rules',...(hasLights?['slider']:[]),
       ...(this.hasVolume?['volume']:[]),'space','copy'];
     const back = (go,text) => `<button type="button" class="back" data-go="${go}">${icon('mdi:arrow-left')}<span>${esc(text)}</span></button>`;
@@ -342,7 +342,7 @@ class HomePulseEditor extends HTMLElement {
         : group ? t('Gælder kun her. Knapper med egne værdier beholder dem.','Only applies here. Buttons retain individual settings.')
         : t('Følger gruppen, indtil du ændrer et felt.','Inherits group settings until a field is changed.');
       return `${back('prev',name)}<div class="stitle">${icon(symbol)}<strong>${label}</strong></div>
-        ${style.includes(key) && !(all && key==='space')?`<small>${hint}</small>`:''}
+        ${style.includes(key) && !(all && key==='space') && !(theme && key==='rules')?`<small>${hint}</small>`:''}
         <div class="area" data-fields="${key}">${style.includes(key)?panels.style(key):panels[key]()}</div>`;
     }
     this.panel = null;

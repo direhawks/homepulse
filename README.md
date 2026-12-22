@@ -6,7 +6,7 @@ A Home Assistant dashboard card for lights, speakers, clocks, switches and senso
 
 *A fictional greenhouse with a world clock, grow lights, sensor readings and a speaker. See the [example configuration](demo/showcase.json).*
 
-<!-- preview-digest: 8755e4d80bd36123f5203997d2881d90e873cec5fb64b1589f0e5bb658dc89b8 -->
+<!-- preview-digest: b016e014f8e93140fd9f27199856ebd0c2e868c5fcdd250b9deaf375758bee1c -->
 
 ## Installation
 
@@ -20,7 +20,9 @@ Install [ThemePulse](https://github.com/direhawks/themepulse) 1.3.0 or newer thr
 
 Tap to open the theme list. With profile support in ThemePulse the primary status shows Off for Original and On for any other selection. This is local button status, independent of HACS. Hold for half a second and release to calibrate a three-column Masonry view. On a keyboard use Enter or Shift+Enter. Save the reference on the tablet and retrieve it on a computer using the same HA account.
 
-For YAML, add `- kind: theme` under the group's `items`. For custom gestures on any button, use `action: themepulse_menu` or `action: themepulse_calibrate`.
+In **States**, choose separate icons for **On** (an active theme) and **Off** (Original). Both work even with the status text hidden. Each choice takes priority over the theme’s icon pack. Reset either field to restore the usual icon for that state.
+
+For YAML, add `- kind: theme` under the group's `items`. Set `theme_icon_on` and `theme_icon_off` on that item to an icon name or a local image path. For custom gestures on any button, use `action: themepulse_menu` or `action: themepulse_calibrate`.
 
 ## World clocks
 

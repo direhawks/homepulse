@@ -52,6 +52,17 @@ class HomePulseColorEditor extends HTMLElement {
     this.items=items;
     this.states=states;
     const t=this.t;
+    if (owner.kind==='theme') {
+      this.shadowRoot.innerHTML=`<style>${HomePulseColorEditor.css}</style>
+        <p>${t('Vælg et ikon for Til, når et tema er aktivt, og et for Fra, når du vælger Original. Dine valg har forrang for temaets ikoner.',
+          'Choose an On icon for an active theme and an Off icon for Original. Your choices take priority over theme icons.')}</p>
+        ${['on','off'].map(state=>`<div data-rule="${state}">
+          <div class="name"><b>${this.label(state)}</b><code>${state}</code></div>
+          ${this.iconFields(this.label(state))}
+        </div>`).join('')}`;
+      this.shadowRoot.querySelectorAll('[data-rule]').forEach(row=>this.syncThemeIcon(row));
+      return;
+    }
     this.shadowRoot.innerHTML=`<style>${HomePulseColorEditor.css}</style>
       <div class="sources" role="group" aria-label="${t('Vælg entitet','Choose entity')}">
         <button type="button" data-source="primary">${t('Primær','Primary')}</button>
@@ -143,6 +154,19 @@ class HomePulseColorEditor extends HTMLElement {
     </details>`;
   }
 
+  iconFields(name) {
+    const t=this.t;
+    return `<div class="source">
+        <button type="button" data-pick aria-expanded="false" aria-label="${name} · ${t('Vælg ikon','Choose icon')}">
+          <span class="preview" aria-hidden="true"></span>${t('Ikon','Icon')}</button>
+        <input data-icon-source title="${hpIconPathHelp(t)}" aria-label="${name} · ${t('Ikon eller lokal sti','Icon or local path')}" spellcheck="false" autocomplete="off">
+        <button type="button" data-upload title="${hpIconHelp(t)}" aria-label="${name} · ${t('Upload billede','Upload image')}">${t('Billede','Image')}</button>
+        <input hidden type="file" accept="${hpIconAccept}">
+        <button type="button" data-reset-icon aria-label="${t('Nulstil ikon','Reset icon')} · ${name}" title="${t('Nulstil ikon','Reset icon')}">↺</button>
+      </div>
+      <div data-error aria-live="polite"></div>`;
+  }
+
   row(kind,value) {
     const t=this.t, numeric=kind==='thresholds';
     const name=esc(numeric?'≥ '+String(value).replace('.',t(',','.')):this.label(value));
@@ -166,15 +190,7 @@ class HomePulseColorEditor extends HTMLElement {
           <input data-label aria-label="${name} · ${t('Visningstekst','Display text')}" autocomplete="off"></label>
         <button type="button" data-reset-label aria-label="${t('Nulstil tekst','Reset text')} · ${name}" title="${t('Nulstil tekst','Reset text')}">↺</button>
       </div>
-      <div class="source">
-        <button type="button" data-pick aria-expanded="false" aria-label="${name} · ${t('Vælg ikon','Choose icon')}">
-          <span class="preview" aria-hidden="true"></span>${t('Ikon','Icon')}</button>
-        <input data-icon-source title="${hpIconPathHelp(t)}" aria-label="${name} · ${t('Ikon eller lokal sti','Icon or local path')}" spellcheck="false" autocomplete="off">
-        <button type="button" data-upload title="${hpIconHelp(t)}" aria-label="${name} · ${t('Upload billede','Upload image')}">${t('Billede','Image')}</button>
-        <input hidden type="file" accept="${hpIconAccept}">
-        <button type="button" data-reset-icon aria-label="${t('Nulstil ikon','Reset icon')} · ${name}" title="${t('Nulstil ikon','Reset icon')}">↺</button>
-      </div>
-      <div data-error aria-live="polite"></div>
+      ${this.iconFields(name)}
       <div class="channels">
         ${text}${field('icon',t('Ikonfarve','Icon colour'))}
         ${field('background',t('Baggrund','Background'))}
@@ -294,13 +310,22 @@ class HomePulseColorEditor extends HTMLElement {
     if (active!==label) label.value=typeof rule?.label==='string' ? rule.label : '';
     label.placeholder=rule?.label ? 'Auto' : effective.label || 'Auto';
     row.querySelector('[data-reset-label]').disabled=rule?.label==null;
+    this.syncIcon(row,rule?.icon_source,effective.icon_source,effective.icon);
+  }
+
+  syncThemeIcon(row) {
+    const state=row.dataset.rule;
+    const local=this.owner['theme_icon_'+state];
+    const rule=hpResolveRules([...this.parents,this.owner],state,null);
+    this.syncIcon(row,local,local || rule.icon_source || this.owner.icon || 'mdi:palette-outline');
+  }
+
+  syncIcon(row,local,icon,tint) {
     const source=row.querySelector('[data-icon-source]');
-    const local=rule?.icon_source;
-    const icon=effective.icon_source;
     const type=hpIconType(icon);
     const preview=row.querySelector('.preview');
     renderIcon(preview,type==='local' && location.protocol==='file:' ? 'mdi:image-outline' : icon || 'mdi:plus');
-    preview.style.color=effective.icon || '';
+    preview.style.color=tint || '';
     source.placeholder=type==='image' ? this.t('Eget billede','Custom image') : (!local && icon) || 'mdi:… /local/…';
     if (!row.querySelector('[data-error]').textContent) {
       source.value=local && type!=='image' && hpIconType(local) ? local : '';
@@ -328,7 +353,7 @@ class HomePulseColorEditor extends HTMLElement {
         error.textContent=hpIconPathHelp(this.t);
         return;
       }
-      if (value || this.info(row).rule?.icon_source) this.save(row,'icon_source',value);
+      if (this.owner.kind==='theme' || value || this.info(row).rule?.icon_source) this.save(row,'icon_source',value);
       return;
     }
     const channel=input.closest('[data-channel]').dataset.channel;
@@ -356,12 +381,23 @@ class HomePulseColorEditor extends HTMLElement {
   }
 
   save(row,channel,value,active) {
-    const {kind,key,field,rule,rules,fixed}=this.info(row);
-    const entry=rule || {[field]:key};
     if (!this.rulePrefix && (!channel || channel==='icon_source')) {
       row.upload=null;
       row.querySelector('[data-error]').textContent='';
     }
+    if (this.owner.kind==='theme') {
+      // Keep the selector's own indicators independent of saved ThemePulse profiles.
+      const key='theme_icon_'+row.dataset.rule;
+      if (value) this.owner[key]=value;
+      else delete this.owner[key];
+      this.syncThemeIcon(row);
+    } else this.saveRule(row,channel,value,active);
+    this.dispatchEvent(new Event('hp-colors-changed',{bubbles:true,composed:true}));
+  }
+
+  saveRule(row,channel,value,active) {
+    const {kind,key,field,rule,rules,fixed}=this.info(row);
+    const entry=rule || {[field]:key};
     if (!channel) { for (const key of hpRuleKeys) delete entry[key]; }
     else if (value!=null && value!=='') entry[channel]=value;
     else delete entry[channel];
@@ -385,7 +421,6 @@ class HomePulseColorEditor extends HTMLElement {
     if (kind==='thresholds') {
       for (const other of rows.children) if (Number(other.dataset.rule)>key) this.sync(other);
     }
-    this.dispatchEvent(new Event('hp-colors-changed',{bubbles:true,composed:true}));
   }
 
   static css=`

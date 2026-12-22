@@ -43,6 +43,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--fg);outline-off
 .control>.icon,.control>.labels{position:relative;z-index:1}
 .icon{display:inline-grid;place-items:center;flex:none;color:var(--icon-color,var(--tone));margin-bottom:var(--icon-gap);--size:min(var(--icon),100cqi);width:var(--size);height:var(--size)}
 .icon ha-icon,.icon img{--mdc-icon-size:var(--size);display:block;width:var(--size);height:var(--size);object-fit:contain}
+/* ThemePulse skins draw over the normal icon. Keep explicit selector indicators visible. */
+:host ha-card .tile[data-kind=theme] .control[data-item]>.icon[data-theme-icon]{background:transparent!important;box-shadow:none!important;border-radius:0!important}
+:host ha-card .tile[data-kind=theme] .control[data-item]>.icon[data-theme-icon]>*{opacity:1!important}
+:host ha-card .tile[data-kind=theme] .control[data-item]>.icon[data-theme-icon]::before{content:none!important}
 .icon .image-mask,.icon.tinted img{display:none}
 .icon.tinted .image-mask{display:block;width:var(--size);height:var(--size);background:currentColor;mask-position:center;mask-size:contain;mask-repeat:no-repeat}
 .labels{display:flex;min-width:0;max-width:100%;flex-direction:column;gap:var(--gap)}

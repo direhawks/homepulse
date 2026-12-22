@@ -1,5 +1,9 @@
 # HomePulse
 
+## 1.9.1
+
+- Choose a separate icon or image for an active theme and Original in the Theme selector’s States panel. Custom indicators stay visible with theme icon packs and hidden status text. Each state can be reset independently.
+
 ## 1.9.0
 
 - Set a background colour and opacity for individual states and numeric thresholds. Apply the rule to the entire card's buttons, one group or a single button.
