@@ -1,5 +1,9 @@
 # HomePulse
 
+## 1.9.2
+
+- Check for private files and generated output in CI.
+
 ## 1.9.1
 
 - Choose a separate icon or image for an active theme and Original in the Theme selector’s States panel. Custom indicators stay visible with theme icon packs and hidden status text. Each state can be reset independently.

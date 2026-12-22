@@ -1,6 +1,6 @@
 {
   "name": "homepulse-card",
-  "version": "1.9.1",
+  "version": "1.9.2",
   "private": true,
   "description": "Configurable light, device and status controls for Home Assistant",
   "type": "module",
