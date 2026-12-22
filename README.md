@@ -6,13 +6,21 @@ A Home Assistant dashboard card for lights, speakers, clocks, switches and senso
 
 *A fictional greenhouse with a world clock, grow lights, sensor readings and a speaker. See the [example configuration](demo/showcase.json).*
 
-<!-- preview-digest: b54d137a4bf9c33769600ff80a24ed265af2d143702e80e82de7ea641e3c7c50 -->
+<!-- preview-digest: 61357d829da523e31ae4ff3bc88d2ed94f88a614541bb100e255e5555ba94374 -->
 
 ## Installation
 
 Add `direhawks/homepulse` to HACS as a custom Dashboard repository, install HomePulse and refresh Home Assistant. For manual installation, copy [homepulse-card.js](https://github.com/direhawks/homepulse/releases/latest/download/homepulse-card.js) to `/config/www/` and register `/local/homepulse-card.js` as a JavaScript module.
 
 Add **HomePulse** in the dashboard editor. Leave width and height on Auto to fit the Masonry column or set a width in pixels or percent, e.g. `width: "75%"`. The editor supports English and Danish.
+
+## Theme selector
+
+Install [ThemePulse](https://github.com/direhawks/themepulse) 1.2.0 or newer through HACS and reload the dashboard. Edit a button or add one to a group, then set **Type** to **Theme selector**. No entity is needed. If you have a standalone ThemePulse card, remove that card to hide its floating button. Keep the ThemePulse resource installed.
+
+Tap to open the theme list. Hold for half a second and release to calibrate a three-column Masonry view. On a keyboard use Enter or Shift+Enter. Save the reference on the tablet and retrieve it on a computer using the same HA account.
+
+For YAML, add `- kind: theme` under the group's `items`. For custom gestures on any button, use `action: themepulse_menu` or `action: themepulse_calibrate`.
 
 ## World clocks
 

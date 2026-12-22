@@ -85,6 +85,13 @@ function hpTimeLeft(end, now, da) {
 }
 
 function model(item, states = {}, lang = 'da', now = Date.now()) {
+  // The selector is a local control. An update entity describes a HACS
+  // release, so its availability or on/off state must never drive this tile.
+  if (item.kind==='theme') {
+    return {value:'', valueSource:'primary', showValue:false, playerSuffix:'',
+      readings:{}, inputs:{}, lines:[], tone:'gold', icon:item.icon || 'mdi:palette-outline',
+      on:false, disabled:false, brightness:0, canSlide:false, status:'theme', numeric:null};
+  }
   const da = lang === 'da';
   const unknown = da ? 'Ukendt' : 'Unknown';
   const yn = yes => yes ? (da ? 'Til' : 'On') : (da ? 'Fra' : 'Off');
@@ -452,6 +459,11 @@ function hpPopupPath(raw) {
 
 function getAction(item, gesture) {
   if (item[gesture]) return item[gesture];
+  if (item.kind==='theme') {
+    if (gesture==='tap_action') return {action:'themepulse_menu'};
+    if (gesture==='hold_action') return {action:'themepulse_calibrate'};
+    return {action:'none'};
+  }
   if (item.kind==='volume' || item.kind==='clock') return {action:'none'};
   if (gesture === 'tap_action') {
     return {action: ['light', 'camera'].includes(item.kind) ? 'toggle' : 'more-info'};
@@ -480,6 +492,24 @@ async function executeAction(hass, host, action, item) {
     if (!window.confirm(prompt)) return;
   }
   switch (action.action) {
+    case 'themepulse_menu':
+    case 'themepulse_calibrate': {
+      // Resolve lazily so either HACS resource can load first. Use the actual
+      // card as the measurement anchor even inside an HA stack or a grid.
+      const ThemePulse = window.customElements?.get('themepulse-card');
+      if (typeof ThemePulse?.openFromHomePulse!=='function') {
+        throw new Error(da
+          ? 'Installér eller opdatér ThemePulse til mindst 1.2.0 i HACS, og genindlæs siden.'
+          : 'Install or update ThemePulse to 1.2.0 or later in HACS, then reload the page.');
+      }
+      const opened = ThemePulse.openFromHomePulse({
+        anchor:host, hass, action:action.action==='themepulse_menu'?'menu':'calibrate'
+      });
+      if (!opened) throw new Error(da
+        ? 'Luk redigering, og åbn ThemePulse på dashboardet.'
+        : 'Exit edit mode and open ThemePulse on the dashboard.');
+      return;
+    }
     case 'more-info':
       if (!valid(id)) fail();
       fire('hass-more-info', { entityId: id });
