@@ -93,13 +93,13 @@ jobs:
           package-manager-cache: false
       - run: npm ci
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
-      - name: Test kort og editor i Chromium
-        run: npm run test:browser
       - name: Kontrollér README og skærmbillede
         run: |
           grep -Fq 'assets/homepulse.png' README.md
           npm run screenshot:check
+      - run: npx playwright install --with-deps chromium
+      - name: Test kort og editor i Chromium
+        run: npm run test:browser
       - id: hash
         run: echo "bundle=$(sha256sum dist/homepulse-card.js | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
