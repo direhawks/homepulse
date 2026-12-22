@@ -201,8 +201,25 @@ class HomePulseCard extends HTMLElement {
     this.scheme.addEventListener('change',this.syncTheme);
     this.syncTheme();
     this.watch();
+    this.connectThemes();
+  }
+  connectThemes(){
+    if(!this.isConnected || !this._hass || !this.cfg?.groups.some(g=>g.items.some(i=>i.kind==='theme')))return;
+    if(this.waitingTheme)return;
+    this.waitingTheme=true;
+    customElements.whenDefined('themepulse-card').then(()=>{
+      this.waitingTheme=false;
+      if(this.isConnected && this.cfg?.groups.some(g=>g.items.some(i=>i.kind==='theme')))
+        customElements.get('themepulse-card')?.attachSelector?.(this);
+    });
+  }
+  setThemePulseState(active){
+    if(this.themeOn===active)return;
+    this.themeOn=active;
+    this.refresh(null,false,true);
   }
   disconnectedCallback() {
+    customElements.get("themepulse-card")?.detachSelector?.(this);
     this.scheme.removeEventListener('change',this.syncTheme);
     this.cleanup();
   }
@@ -294,7 +311,9 @@ class HomePulseCard extends HTMLElement {
       const dialog = this.shadowRoot?.querySelector('themepulse-card');
       if (dialog) dialog.hass = value;
     }
+    const reconnect=!this._hass || this._hass.user?.id!==value?.user?.id || this._hass.connection!==value?.connection;
     this._hass = value;
+    if(reconnect)this.connectThemes();
     if (!this.cfg) return;
     this.syncTheme();
     if (zoneChanged) this.syncClocks();
@@ -456,15 +475,19 @@ class HomePulseCard extends HTMLElement {
     this.highlight(this._selected);
     this.watch();
     surface.scrollTop = scroll;
+    this.connectThemes();
   }
-  refresh(previous,clock=false) {
+  refresh(previous,clock=false,onlyTheme=false) {
     const states = this._hass?.states || {};
     const da = this.lang==='da';
     for(const e of this.entries.values()) {
       const i=e.item;
+      if (onlyTheme && i.kind!=='theme')continue;
       if (i.kind==='clock' || (clock && i.kind!=='printer')) continue;
       if (previous && hpKeys.every(k=>previous[i[k]]===states[i[k]])) continue;
-      const m = e.model = model(i,states,this.lang);
+      const m = e.model = model(i,states,this.lang,Date.now(),!!this.themeOn);
+      e.tile.dataset.state=m.status;
+      if(i.kind==='theme')e.button.setAttribute('aria-pressed',String(m.on));
       e.readingColors={};
       for (const [source,input] of Object.entries(m.inputs)) {
         if (source!==m.valueSource) e.readingColors[source]=hpSecondaryColor(e.owners,source,input.status,input.numeric);

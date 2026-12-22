@@ -57,7 +57,7 @@ test('A converted theme tile never displays or toggles the HACS update state',as
   await setup(page,{kind:'theme',entity:'update.themepulse'},'en');
   await installBridge(page);
   await expect(button(page).locator('.name')).toHaveText('Theme');
-  await expect(button(page)).not.toHaveAccessibleName(/\b(off|update)\b/i);
+  await expect(button(page).locator('.state')).toHaveText('Off');
   await card(page).evaluate(el=>{
     el.hass={...el.hass,states:{'update.themepulse':{state:'on',attributes:{}}}};
   });
@@ -99,5 +99,15 @@ test('A missing or incompatible ThemePulse module gives a localized error and ne
   });
   await button(page).click();
   await expect(alert).toBeVisible();
+  expect(await calls(page)).toEqual([]);
+});
+
+test('selector reflects the active profile in Danish without calling HA',async({page})=>{
+  await setup(page);
+  for(const on of [false,true,false]){
+    await card(page).evaluate((el,on)=>el.setThemePulseState(on),on);
+    await expect(button(page)).toContainText(on?'Til':'Fra');
+    await expect(button(page)).toHaveAttribute('aria-pressed',String(on));
+  }
   expect(await calls(page)).toEqual([]);
 });
