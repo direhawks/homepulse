@@ -1,5 +1,11 @@
 # HomePulse
 
+## 1.8.0
+
+- Show On/Off (Til/Fra) under the Theme selector, independently of any HACS update entity. Original is Off. Other profiles are On.
+- Toggle the status in the editor. Keep tap for the selector and hold for calibration.
+- Update ThemePulse to 1.3.0 and reload the dashboard to restore the active profile on startup.
+
 ## 1.7.0
 
 - Add a **Theme selector** button to an existing group. Tap to open ThemePulse or hold for calibration. No entity or separate floating control is required.

@@ -511,6 +511,7 @@ class HomePulseEditor extends HTMLElement {
         </div>`;
       if (item.kind==='theme') return `${identity}
         ${showInfo('show_name',t('Vis knapnavn','Show button name'))}
+        ${showInfo('show_primary',t('Vis Til/Fra','Show On/Off'))}
         <small>${t('Som standard åbner et tryk temavælgeren. Hold inde for at kalibrere dashboardet.',
           'By default, tap to open the theme selector or hold to calibrate the dashboard.')}</small>
         ${themeHelp()}`;

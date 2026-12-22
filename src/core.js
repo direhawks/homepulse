@@ -84,13 +84,15 @@ function hpTimeLeft(end, now, da) {
   return (hours ? hours + (da ? ' t ' : ' h ') : '') + minutes % 60 + ' min';
 }
 
-function model(item, states = {}, lang = 'da', now = Date.now()) {
+function model(item, states = {}, lang = 'da', now = Date.now(), themeOn = false) {
   // The selector is a local control. An update entity describes a HACS
   // release, so its availability or on/off state must never drive this tile.
   if (item.kind==='theme') {
-    return {value:'', valueSource:'primary', showValue:false, playerSuffix:'',
-      readings:{}, inputs:{}, lines:[], tone:'gold', icon:item.icon || 'mdi:palette-outline',
-      on:false, disabled:false, brightness:0, canSlide:false, status:'theme', numeric:null};
+    const status=themeOn?'on':'off';
+    return {value:lang==='da'?(themeOn?'Til':'Fra'):(themeOn?'On':'Off'), valueSource:'primary',
+      showValue:item.show_primary!==false, playerSuffix:'', readings:{}, inputs:{}, lines:[],
+      tone:themeOn?'green':'gold', icon:item.icon || 'mdi:palette-outline',
+      on:themeOn,disabled:false,brightness:0,canSlide:false,status,numeric:null};
   }
   const da = lang === 'da';
   const unknown = da ? 'Ukendt' : 'Unknown';
