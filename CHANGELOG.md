@@ -1,5 +1,11 @@
 # HomePulse
 
+## 1.10.0
+
+- Choose a vertical volume slider with the speaker above the track and the percentage below. Slide up to increase volume. The existing limit, colours and thresholds apply in both directions.
+- Show Home Assistant’s media control and playlist buttons next to a full-height slider in one Masonry card. Narrow shortcut buttons can use icons alone. Existing horizontal sliders keep their layout.
+- Set direction, width and icon visibility across a card, a group or a single speaker in the Danish and English editors.
+
 ## 1.9.2
 
 - Check for private files and generated output in CI.

@@ -64,6 +64,125 @@ test('Switching to a speaker inherits volume limits and visibility with independ
   await expect(card(page).locator('[data-light="1:0"]')).toHaveAttribute('max','100');
 });
 
+test('Volume orientation, width and icon inherit and reset at each level without losing horizontal width',async({page})=>{
+  await selectSpeaker(page);
+  const orientation=field(page,'style.volume_orientation');
+  const width=field(page,'style.volume_vertical_width');
+  const horizontal=field(page,'style.volume_width');
+  const icon=field(page,'show_volume_icon');
+  await openPanel(page,'global','volume');
+  await expect(orientation).toHaveAccessibleName('Retning');
+  await expect(orientation).toHaveValue('horizontal');
+  await expect(width).toHaveCount(0);
+  await expect(icon).toBeChecked();
+  await horizontal.fill('63');
+  await orientation.selectOption({label:'Lodret'});
+  await expect(field(page,'show_media_player')).toHaveCount(0);
+  await expect(horizontal).toHaveCount(0);
+  await expect(width).toHaveValue('56');
+  await expect(width).toHaveAttribute('min','44');
+  await expect(width).toHaveAttribute('max','160');
+  await width.fill('67');
+  await icon.uncheck();
+  await openPanel(page,'group','volume');
+  await expect(orientation).toHaveValue('vertical');
+  await expect(field(page,'show_media_player')).toHaveCount(0);
+  await expect(icon).not.toBeChecked();
+  const range=editor(page).locator('[data-scale="style.volume_vertical_width"]');
+  await expect(range).toHaveValue('67');
+  await range.press('ArrowRight');
+  await expect(width).toHaveValue('68');
+  await icon.check();
+  await openPanel(page,'item','volume');
+  await expect(icon).toBeChecked();
+  await expect(field(page,'show_media_player')).toHaveCount(0);
+  await expect(width).toHaveValue('68');
+  await orientation.selectOption({label:'Vandret'});
+  await expect(horizontal).toHaveValue('63');
+  await reset(page,'volume_orientation');
+  await expect(width).toHaveValue('68');
+  await openPanel(page,'group','volume');
+  await reset(page,'volume_vertical_width');
+  await reset(page,'show_volume_icon');
+  await openPanel(page,'item','volume');
+  await expect(width).toHaveValue('67');
+  await expect(icon).not.toBeChecked();
+  await page.locator('#config').click();
+  const config=parse(await page.locator('#code').inputValue());
+  expect(config.style).toMatchObject({volume_orientation:'vertical',volume_width:63,volume_vertical_width:67});
+  expect(config.show_volume_icon).toBe(false);
+  for (const owner of [config.groups[1],config.groups[1].items[0]]) {
+    expect(owner).not.toHaveProperty('style');
+    expect(owner).not.toHaveProperty('show_volume_icon');
+  }
+  await page.locator('#apply').click();
+  await page.reload();
+  await page.locator('#edit').click();
+  await openPanel(page,'global','volume');
+  await expect(width).toHaveValue('67');
+  await reset(page,'volume_orientation');
+  await expect(horizontal).toHaveValue('63');
+});
+
+test('Only a standalone full-width volume item can enable a player, independent of style inheritance',async({page})=>{
+  const speaker={kind:'volume',entity:'media_player.demo_speaker'};
+  const cfg={type:'custom:homepulse-card',style:{volume_orientation:'vertical'},groups:[
+    {items:[{kind:'button',entity:'switch.demo_tv'}]},
+    {title:'Musik',half:true,items:[speaker]}
+  ]};
+  await page.locator('#config').click();
+  await page.locator('#code').fill(JSON.stringify(cfg));
+  await page.locator('#apply').click();
+  await page.locator('#edit').click();
+  const player=field(page,'show_media_player');
+  await openPanel(page,'item','volume');
+  await expect(player).toHaveCount(0);
+  await openPanel(page,'group','layout');
+  await field(page,'group.half').uncheck();
+  await openPanel(page,'item','volume');
+  await expect(player).toHaveAccessibleName('Vis medieafspiller til venstre');
+  await expect(player).not.toBeChecked();
+  await player.check();
+  await field(page,'style.volume_orientation').selectOption('horizontal');
+  await expect(player).toHaveCount(0);
+  await reset(page,'volume_orientation');
+  await expect(player).toBeChecked();
+  await page.locator('#config').click();
+  const config=parse(await page.locator('#code').inputValue());
+  expect(config.groups[1].items[0]).toEqual({...speaker,show_media_player:true});
+  expect(config.groups[1]).not.toHaveProperty('show_media_player');
+  expect(config).not.toHaveProperty('show_media_player');
+  await page.locator('#apply').click();
+  await page.locator('#edit').click();
+  await openPanel(page,'item','volume');
+  await player.uncheck();
+  expect(await card(page).evaluate(el=>el.cfg.groups[1].items[0])).toEqual(speaker);
+});
+
+test('Copying a vertical volume style keeps the destination player and transfers explicit visibility',async({page})=>{
+  await selectSpeaker(page);
+  await openPanel(page,'global','card');
+  await field(page,'language').selectOption('en');
+  await openPanel(page,'item','volume');
+  const orientation=field(page,'style.volume_orientation');
+  await expect(orientation).toHaveAccessibleName('Orientation');
+  await orientation.selectOption({label:'Vertical'});
+  await field(page,'style.volume_vertical_width').fill('59');
+  await field(page,'show_volume_icon').uncheck();
+  await openPanel(page,'item','copy');
+  await editor(page).locator('[data-cmd=copy-style]').click();
+  await openPanel(page,'item','item',1,1);
+  await field(page,'kind').selectOption('volume');
+  await field(page,'entity').fill('media_player.demo_receiver');
+  await openPanel(page,'item','copy',1,1);
+  await editor(page).locator('[data-cmd=paste-style]').click();
+  await openPanel(page,'item','volume',1,1);
+  await expect(orientation).toHaveValue('vertical');
+  await expect(field(page,'style.volume_vertical_width')).toHaveValue('59');
+  await expect(field(page,'show_volume_icon')).not.toBeChecked();
+  expect(await editor(page).evaluate(el=>el.item.entity)).toBe('media_player.demo_receiver');
+});
+
 test('An editor threshold colours the volume fill at the boundary without tinting a neighbouring light',async({page})=>{
   await selectSpeaker(page);
   const light=card(page).locator('[data-light="1:1"]');

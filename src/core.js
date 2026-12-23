@@ -2,6 +2,7 @@
 const hpTextRange = [9, 160];
 const hpIconRange = [12, 512];
 const hpVolumeDefaults = {
+  volume_orientation:'horizontal', volume_vertical_width:56,
   volume_max:100, volume_width:50, volume_height:30, volume_radius:12,
   volume_color:'#4355b9', volume_rail_color:'#232740'
 };
@@ -12,7 +13,7 @@ function hpWidthPercent(value) {
 }
 
 // Keep the original item keys and copy only explicit choices, including false.
-const hpVisibilityKeys = ['show_name','show_primary','show_secondary','show_secondary2','show_volume_state','show_volume_level','show_border'];
+const hpVisibilityKeys = ['show_name','show_primary','show_secondary','show_secondary2','show_volume_icon','show_volume_state','show_volume_level','show_border'];
 function hpVisibility(...owners) {
   const result = {};
   for (const owner of owners) {
