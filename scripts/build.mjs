@@ -10,7 +10,7 @@ const card = `/* HomePulse ${version} */
 (() => {
 'use strict';
 const HP_CSS=${JSON.stringify(read('src/card.css'))};
-${['core','clock','clock-view','color-editor','editor','card'].map(file=>read('src/'+file+'.js')).join('\n')}
+${['core','clock','clock-view','transfer','color-editor','editor','card'].map(file=>read('src/'+file+'.js')).join('\n')}
 })();`;
 new Script(card);
 writeFileSync('dist/homepulse-card.js',card);

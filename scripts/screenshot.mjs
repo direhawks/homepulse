@@ -50,6 +50,14 @@ if(process.argv.includes('--check')){
     const editor=page.locator('#example homepulse-card-editor');
     assert.equal(await editor.locator('[data-go="fold"][aria-expanded="false"]').count(),showcase.config.groups.length);
     assert.equal(await editor.locator('[data-go="item"]').count(),0);
+    await editor.locator('[data-go="group"][data-g="1"]').click();
+    await editor.locator('[data-cmd="copy-group"]').click();
+    await editor.locator('[data-go="home"]').click();
+    await editor.locator('[data-go="fold"][data-g="4"]').click();
+    assert.ok(await editor.locator('[data-cmd="paste-group"]').isVisible());
+    assert.ok(await editor.locator('[data-cmd="paste-here"]').isVisible());
+    await page.mouse.move(0,0);
+    await editor.evaluate(el=>el.shadowRoot.activeElement?.blur());
     assert.ok(await editor.locator('ha-icon').evaluateAll(icons=>icons.every(icon=>HP_ICONS[icon.icon])));
     await page.evaluate(()=>document.fonts.ready);
     await page.locator('#example').screenshot({path:png,animations:'disabled',omitBackground:true});

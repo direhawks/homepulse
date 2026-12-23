@@ -61,6 +61,11 @@ async function hpReadIcon(file,t,iconSize) {
   } finally { if (url) URL.revokeObjectURL(url); }
 }
 
+// A card dialog is normally destroyed before the next one opens. Keep just
+// one in-memory snapshot in this tab, separate from the editor's style copy.
+const hpCopyEvents = new EventTarget();
+let hpCopied = null;
+
 class HomePulseEditor extends HTMLElement {
   constructor() {
     super();
@@ -83,6 +88,7 @@ class HomePulseEditor extends HTMLElement {
   }
 
   resetNavigation() {
+    this.pendingPaste = null;
     this.g = this.i = 0;
     this.expanded = -1;
     this.styleScope = this.panel = null;
@@ -91,10 +97,26 @@ class HomePulseEditor extends HTMLElement {
   }
 
   connectedCallback() {
+    hpCopyEvents.addEventListener('change',this.refreshCopy);
     // A host can reopen the same editor. Config and state updates within a
     // session must leave the active folder and focused input alone.
-    if (this.expanded !== -1 || this.styleScope) this.resetNavigation();
+    if (this.config) this.resetNavigation();
   }
+
+  disconnectedCallback() {
+    hpCopyEvents.removeEventListener('change',this.refreshCopy);
+    this.pendingPaste = null;
+  }
+
+  get copied() {
+    return hpCopied && hpCopied.user === this._hass?.user?.id ? hpCopied : null;
+  }
+
+  refreshCopy = () => {
+    this.pendingPaste = null;
+    // Never rebuild a form while another editor is typing in it.
+    if (this.config && (!this.panel || this.panel === 'move' || this.panel === 'order')) this.render();
+  };
 
   get group() { return this.config?.groups[this.g]; }
   get item() { return this.group?.items[this.i]; }
@@ -131,7 +153,9 @@ class HomePulseEditor extends HTMLElement {
   tr(da, en) { return this.language === 'da' ? da : en; }
   set hass(value) {
     const previous = this.theme;
+    const user = this._hass?.user?.id;
     this._hass = value;
+    if (user !== value?.user?.id) this.refreshCopy();
     if (this.config && previous !== this.theme) {
       this.shadowRoot.querySelector('section').dataset.theme = this.theme;
       if (this.panel === 'background' && !this.effectiveStyle.background_color) {
@@ -170,6 +194,7 @@ class HomePulseEditor extends HTMLElement {
     // The host may echo config-changed immediately. Do not rebuild active inputs.
     const signature = JSON.stringify(config);
     if (signature === this.signature) return;
+    this.pendingPaste = null;
     this.config = structuredClone(config);
     this.config.groups ??= [];
     for (const group of this.config.groups) group.items ??= [];
@@ -229,8 +254,113 @@ class HomePulseEditor extends HTMLElement {
     return String(group.title || '').trim() || this.tr('Gruppe ', 'Group ') + (i + 1);
   }
 
+  copiedLabel() {
+    const {name,kind,group} = this.copied;
+    const n = group.items.length;
+    return esc(name) + (kind==='item' ? '' : ' · '+n+' '+(n===1 ? this.tr('knap','button') : this.tr('knapper','buttons')));
+  }
+
+  pasteLabel() {
+    return this.copied.kind==='group' ? this.tr('Indsæt knapper i gruppen','Paste buttons into group')
+      : this.tr('Indsæt knap','Paste button');
+  }
+
+  copyActions(icon) {
+    const group = this.styleScope==='group';
+    const name = group ? this.tr('Kopiér gruppe','Copy group') : this.tr('Kopiér knap','Copy button');
+    const paste = group && this.copied?.group.items.length;
+    return `<div class="copy-actions">
+      <button type="button" class="copy" data-cmd="copy-${this.styleScope}">${icon('mdi:content-copy')}${name}</button>
+      ${paste ? `<button type="button" class="paste" data-cmd="paste-items">
+        ${icon('mdi:content-paste')}<span>${this.pasteLabel()}<small>${this.copiedLabel()}</small></span></button>` : ''}
+    </div>`;
+  }
+
+  pastePanel(icon) {
+    const t=this.tr.bind(this);
+    const {index,clip}=this.pendingPaste;
+    const fresh=index===null;
+    const target=fresh ? null : this.config.groups[index];
+    const label=fresh ? t('Indsæt som ny gruppe','Paste as new group') : this.pasteLabel();
+    const destination=fresh ? t('Ny gruppe sidst på kortet','New group at the end of this card') : this.groupLabel(target,index);
+    const hint=fresh ? t('Gruppens navn, layout og knapper følger med.','The group keeps its name, layout and buttons.')
+      : t('Knapperne tilføjes til sidst. Gruppens layout og eksisterende knapper bevares.',
+        'Buttons are appended. The group keeps its layout and existing buttons.');
+    const playerWarning=target && (target.items.length+clip.group.items.length>1) &&
+      [...target.items,...clip.group.items].some(i=>i.kind==='volume' && i.show_media_player);
+    const choice=(cmd,symbol,title,body)=>`<button type="button" class="goto" data-cmd="${cmd}">
+      ${icon(symbol)}<span><strong>${title}</strong><small>${body}</small></span>${icon('mdi:chevron-right')}</button>`;
+    return `<button type="button" class="back" data-cmd="cancel-paste">${icon('mdi:arrow-left')}${t('Annuller','Cancel')}</button>
+      <div class="stitle">${icon('mdi:content-paste')}<strong>${label}</strong></div>
+      <div class="copied"><strong>${this.copiedLabel()}</strong>
+        <div>${icon('mdi:arrow-right')}${esc(destination)}</div><small>${hint}</small>
+        ${playerWarning ? `<strong>${t('Medieafspilleren er kun synlig, når lydstyrkeknappen står alene i en gruppe.',
+          'The media player is only visible when the volume button is alone in its group.')}</strong>` : ''}</div>
+      <div class="list choices">
+        ${choice('paste-keep','mdi:palette-outline',t('Behold udseende','Keep appearance'),
+          t('Bevar også farver, størrelser og synlighed fra den oprindelige gruppe og kortet.',
+            'Keep colours, sizes and visibility inherited from the original group and card.'))}
+        ${choice('paste-inherit','mdi:layers-outline',fresh?t('Brug kortets stil','Use card style'):t('Brug gruppens stil','Use group style'),
+          t('Følg de nye indstillinger. Behold entiteter, ikoner, tekster og handlinger.',
+            'Follow the new defaults. Keep entities, icons, labels and actions.'))}
+      </div>`;
+  }
+
+  transfer(cmd,g) {
+    const t=this.tr.bind(this);
+    if (cmd==='copy-group' || cmd==='copy-item') {
+      const group=cmd==='copy-group';
+      const selection=hpCopySelection(this.config,this.g,group?null:this.i);
+      if (!selection) return;
+      const name=group ? this.groupLabel(this.group,this.g) : this.itemLabel(this.item,this.i);
+      hpCopied={...selection,name,user:this._hass?.user?.id};
+      hpCopyEvents.dispatchEvent(new Event('change'));
+      this.message(t(`“${name}” er kopieret. Åbn gruppetræet på dette eller et andet kort i samme fane.`,
+        `“${name}” copied. Open the group tree on this card or another card in the same tab.`));
+      return;
+    }
+    if (cmd==='clear-clipboard') {
+      hpCopied=null;
+      hpCopyEvents.dispatchEvent(new Event('change'));
+      this.shadowRoot.querySelector('[data-cmd="add-group"]')?.focus();
+      return;
+    }
+    const clip=this.copied;
+    if (!clip) return;
+    if (cmd==='paste-group' || cmd==='paste-items' || cmd==='paste-here') {
+      const index=cmd==='paste-group' ? null : cmd==='paste-here' ? Number(g) : this.g;
+      if (index===null ? clip.kind!=='group' : !this.config.groups[index]) return;
+      this.pendingPaste={clip,index,cmd};
+      this.render();
+      this.shadowRoot.querySelector('.back').focus();
+      return;
+    }
+    const pending=this.pendingPaste;
+    if (!pending || pending.clip!==clip) return;
+    this.pendingPaste=null;
+    if (cmd==='cancel-paste') {
+      this.render();
+      this.shadowRoot.querySelector(`[data-cmd="${pending.cmd}"]`)?.focus();
+      return;
+    }
+    if (!hpPasteSelection(this.config,clip,pending.index,cmd==='paste-keep')) {
+      this.render();
+      return this.message(t('Kunne ikke indsætte kopien.','Could not paste this copy.'),true);
+    }
+    this.g=this.expanded=pending.index ?? this.config.groups.length-1;
+    this.i=this.group.items.length-clip.group.items.length;
+    this.styleScope='group';
+    this.panel=null;
+    this.commit(true,true);
+    this.shadowRoot.querySelector('.back')?.focus();
+    const n=clip.group.items.length;
+    this.message(pending.index===null ? t('Gruppen er indsat.','Group pasted.') :
+      n===1 ? t('Én knap er tilføjet.','One button added.') : t(`${n} knapper er tilføjet.`,`${n} buttons added.`));
+  }
+
   // Navigation belongs to this editor instance, never to the saved card.
   navigate({go, g, i, part}) {
+    this.pendingPaste = null;
     const previous = this.panel;
     let focus = '.back';
     if (go === 'fold') {
@@ -266,13 +396,15 @@ class HomePulseEditor extends HTMLElement {
     const leaves = (group, n) => `<div class="leaves" id="items-${n}">
       ${group.items.map((item,k) => {
         const m = model(item,this._hass?.states);
-        const source = hpResolveRules([this.config,group,item],m.status,m.numeric).icon_source || m.icon;
+        const source = hpResolveRules(hpStyleOwners(this.config,group,item),m.status,m.numeric).icon_source || m.icon;
         const symbol = item.kind === 'clock' ? 'mdi:clock-outline' : hpIconType(source) === 'icon' ? source : 'mdi:image-outline';
         return `<button type="button" class="leaf" data-go="item" data-g="${n}" data-i="${k}">
           ${icon(symbol)}<span>${esc(this.itemLabel(item,k))}</span>${arrow}</button>`;
       }).join('')}
       <button type="button" class="leaf add" data-cmd="add-item" data-g="${n}">
         ${icon('mdi:plus')}<span>${t('Tilføj knap','Add button')}</span></button>
+      ${this.copied?.group.items.length ? `<button type="button" class="leaf paste" data-cmd="paste-here" data-g="${n}">
+        ${icon('mdi:content-paste')}<span>${this.pasteLabel()}</span></button>` : ''}
     </div>`;
     const groups = this.config.groups.map((group,n) => {
       const open = this.expanded === n;
@@ -292,12 +424,20 @@ class HomePulseEditor extends HTMLElement {
         <span>${t('Kort og fælles indstillinger','Card and defaults')}</span>${arrow}</button>
       <div class="titlebar"><div class="kicker">${t('Grupper og knapper','Groups and buttons')}</div>
         <button type="button" class="add" data-cmd="add-group">${icon('mdi:plus')}${t('Gruppe','Group')}</button></div>
+      ${this.copied ? `<div class="copied">
+        <div class="titlebar"><div>${icon('mdi:clipboard-check-outline')}<strong>${this.copiedLabel()}</strong></div>
+          <button type="button" data-cmd="clear-clipboard">${t('Ryd','Clear')}</button></div>
+        ${this.copied.kind==='group' ? `<button type="button" class="paste" data-cmd="paste-group">
+          ${icon('mdi:folder-plus-outline')}${t('Indsæt som ny gruppe','Paste as new group')}</button>` : ''}
+        ${this.copied.group.items.length ? `<small>${t('Åbn en gruppe for at indsætte kopien dér.','Open a group to paste into it.')}</small>` : ''}
+      </div>` : ''}
       ${groups ? `<div class="tree">${groups}</div>` : `<small>${t('Opret din første gruppe.','Add your first group.')}</small>`}`;
   }
 
   menu(panels) {
     const t = this.tr.bind(this);
     const icon = name => `<ha-icon icon="${esc(name)}" aria-hidden="true"></ha-icon>`;
+    if (this.pendingPaste) return this.pastePanel(icon);
     if (!this.styleScope) return this.tree(icon);
     const all = this.styleScope === 'global', group = this.styleScope === 'group';
     const clock = !all && !group && this.item.kind === 'clock';
@@ -338,12 +478,16 @@ class HomePulseEditor extends HTMLElement {
     const key = this.panel;
     if (basics.includes(key) || style.includes(key)) {
       const [symbol,label] = labels[key];
-      const hint = all ? t('Grupper og knapper kan have egne værdier.','Groups and buttons can override these settings.')
+      const hint = this.styleTarget.style_parents ?
+        t('Bruger kopierede indstillinger. Skift tilbage under Kopiér eller nulstil stil.',
+          'Using copied defaults. Switch back under Copy or reset style.')
+        : all ? t('Grupper og knapper kan have egne værdier.','Groups and buttons can override these settings.')
         : group ? t('Gælder kun her. Knapper med egne værdier beholder dem.','Only applies here. Buttons retain individual settings.')
         : t('Følger gruppen, indtil du ændrer et felt.','Inherits group settings until a field is changed.');
       return `${back('prev',name)}<div class="stitle">${icon(symbol)}<strong>${label}</strong></div>
         ${style.includes(key) && !(all && key==='space') && !(theme && key==='rules')?`<small>${hint}</small>`:''}
-        <div class="area" data-fields="${key}">${style.includes(key)?panels.style(key):panels[key]()}</div>`;
+        <div class="area" data-fields="${key}">${style.includes(key)?panels.style(key):panels[key]()}
+          ${key==='move'||key==='order' ? this.copyActions(icon) : ''}</div>`;
     }
     this.panel = null;
     const list = keys => `<div class="list">${keys.map(k=>`<button type="button" class="goto" data-go="slice" data-part="${k}">
@@ -357,6 +501,7 @@ class HomePulseEditor extends HTMLElement {
     return `${back('home',t('Gruppetræ','Group tree'))}
       <div class="identity">${icon(all?'mdi:card-outline':group?'mdi:layers-outline':clock?'mdi:clock-outline':'mdi:gesture-tap-button')}
         <div><small>${title}</small><strong>${caption}${esc(name)}</strong></div></div>
+      ${all ? '' : this.copyActions(icon)}
       ${list(basics)}<div class="groupblock"><div class="kicker">${description}</div>${list(style)}</div>${related}${remove}`;
   }
 
@@ -468,8 +613,9 @@ class HomePulseEditor extends HTMLElement {
           'Sets the space to the next group, to the right or below.')}</small>`;
 
     const target = this.styleTarget, all = target === config, group = target === g;
-    const visible = hpVisibility(config,all ? null : g,all || group ? null : item);
-    const resetLabel = all ? t('Brug standard','Use default') : group
+    const owners = hpStyleOwners(config,all ? null : g,all || group ? null : item);
+    const visible = hpVisibility(...owners);
+    const resetLabel = target.style_parents ? t('Brug kopieret værdi','Use copied default') : all ? t('Brug standard','Use default') : group
       ? t('Følg alle knapper','Use global setting') : t('Følg gruppen','Use group setting');
     const reset = (key,label,settings=target.style,command=key,help=resetLabel) => `<button type="button" class="restore" data-cmd="reset-${command}"
       aria-label="${help} · ${label}" title="${help}" ${settings?.[key] == null ? 'disabled' : ''}>↺</button>`;
@@ -666,7 +812,9 @@ class HomePulseEditor extends HTMLElement {
         ${reset(key,label)}</div>`;
       if (key === 'copy') return `<div class="tools">${all ? '' : button('copy-style',t('Kopiér stil','Copy style')) +
           button('paste-style',t('Indsæt stil','Paste style'), !this.clipboard)}
-          ${button('reset-style',all ? t('Nulstil globale værdier','Reset global settings') : t('Nulstil','Reset'))}</div>`;
+          ${button('reset-style',all ? t('Nulstil globale værdier','Reset global settings') : t('Nulstil','Reset'))}</div>
+          ${!all && target.style_parents ? button('follow-parent',group ? t('Følg kortet igen','Follow card again') : t('Følg gruppen igen','Follow group again')) +
+            '<small>'+t('Fjerner kopierede standarder og bevarer egne ændringer.','Remove copied defaults and keep individual overrides.')+'</small>' : ''}`;
       if (key === 'sizes') return `${number('name_size', t('Knapnavn','Button name'), 13, ...hpTextRange, true)}
         ${theme ? '' : number('secondary_size', t('Sekundær tekst','Secondary text'), volume ? 11 : 12, ...hpTextRange, true)}
         ${number('icon_size', t('Ikon','Icon'), light || volume ? 18 : 22, ...hpIconRange, true)}
@@ -829,7 +977,7 @@ class HomePulseEditor extends HTMLElement {
     if (colors) {
       const owner=this.styleTarget;
       colors.setContext({
-        owner, parents:owner===config ? [] : owner===g ? [config] : [config,g],
+        owner, parents:owners.slice(0,-1),
         items:owner===config ? config.groups.flatMap(group=>group.items) : owner===g ? g.items : [item],
         states:this._hass?.states || {}, language:this.language, iconSize:this.effectiveStyle.icon_size,
         hasVolume:this.hasVolume
@@ -1034,6 +1182,12 @@ class HomePulseEditor extends HTMLElement {
   command(data) {
     if (data.go) return this.navigate(data);
     const {cmd,gesture,icon} = data;
+    if (['copy-group','copy-item','paste-group','paste-items','paste-here','cancel-paste',
+         'paste-keep','paste-inherit','clear-clipboard'].includes(cmd)) return this.transfer(cmd,data.g);
+    if (cmd==='follow-parent') {
+      delete this.styleTarget.style_parents;
+      return this.commit(true);
+    }
     if (gesture) {
       this.gesture = gesture;
       return this.render();
@@ -1110,6 +1264,7 @@ class HomePulseEditor extends HTMLElement {
       const owner = this.styleTarget;
       if (cmd === 'paste-style' || cmd === 'reset-style') {
         delete owner.style;
+        delete owner.style_parents;
         for (const key of hpVisibilityKeys) delete owner[key];
         if (cmd === 'paste-style') Object.assign(owner,structuredClone(this.clipboard));
         // A pasted face never replaces the clock's locations, date or time format.
@@ -1324,6 +1479,20 @@ class HomePulseEditor extends HTMLElement {
     button.add:focus-visible{outline:2px solid currentColor;outline-offset:-4px}
     .add ha-icon{--mdc-icon-size:20px;width:20px;height:20px}
     .leaf.add{margin:5px 0 10px}
+    .copy-actions{display:flex;flex-wrap:wrap;gap:8px}
+    .copy-actions button,.copied .titlebar>div,.copied>div,.copied .paste{
+      display:flex;gap:8px;align-items:center;text-align:left}
+    .copy-actions button{justify-content:center;flex:1 1 124px}
+    .copy-actions .paste{flex-grow:2}
+    .copy,.paste,.copied .titlebar>div{color:var(--link)}
+    .paste,.copied{background:var(--chosen);border:1px solid color-mix(in srgb,var(--link) 42%,transparent)}
+    .copied{display:grid;gap:9px;padding:10px 12px;border-radius:12px}
+    .copied .paste{justify-content:center;background:var(--surface)}
+    .copied .titlebar button{flex:none;font-size:12px}
+    .leaf.paste{margin:5px 0 10px}
+    .paste small,.choices small{display:block;margin-top:3px;line-height:1.45;font-weight:450}
+    .choices button{padding-block:14px}
+    .choices strong{font-weight:620}
     .stitle{justify-content:flex-start;font-size:16px;gap:9px;letter-spacing:-.3px}
     .stitle ha-icon{height:20px;width:20px}
     .identity{gap:11px;padding:3px 1px}
