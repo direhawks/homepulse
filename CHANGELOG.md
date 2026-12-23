@@ -1,5 +1,11 @@
 # HomePulse
 
+## 1.11.0
+
+- Copy a group or one button between HomePulse cards in the same browser tab. Paste a group intact or append its buttons to an existing group in order.
+- Keep the original appearance or follow the destination's style. Both options preserve entities, icons, labels, actions and device settings.
+- Review the destination before pasting. Cancel without changing either card, reuse a copy or clear it from the group tree.
+
 ## 1.10.0
 
 - Choose a vertical volume slider with the speaker above the track and the percentage below. Slide up to increase volume. The existing limit, colours and thresholds apply in both directions.

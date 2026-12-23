@@ -2,17 +2,25 @@
 
 A Home Assistant dashboard card for lights, speakers, clocks, switches and sensors. Drag a slider to dim the lights or adjust the volume as you move.
 
-<img src="assets/homepulse.png" width="916" alt="HomePulse greenhouse dashboard alongside its expandable group tree">
+<img src="assets/homepulse.png" width="916" alt="HomePulse greenhouse dashboard and the group tree with copied controls ready to paste">
 
 *A fictional greenhouse with a world clock, grow lights, sensor readings and three vertical volume sliders. See the [example configuration](demo/showcase.json).*
 
-<!-- preview-digest: e5244bc5acb693900b630ecb26a76b19191de589040ed21fb1455335cfd36809 -->
+<!-- preview-digest: c2967c2a8e73fae94ad0f8f3c77cb2efb0dce426fef6f2194122b09737724b34 -->
 
 ## Installation
 
 Add `direhawks/homepulse` to HACS as a custom Dashboard repository, install HomePulse and refresh Home Assistant. For manual installation, copy [homepulse-card.js](https://github.com/direhawks/homepulse/releases/latest/download/homepulse-card.js) to `/config/www/` and register `/local/homepulse-card.js` as a JavaScript module.
 
 Add **HomePulse** in the dashboard editor. Leave width and height on Auto to fit the Masonry column or set a width in pixels or percent, e.g. `width: "75%"`. The editor supports English and Danish.
+
+## Copy groups and buttons
+
+1. Edit a group or a button and choose **Copy group** or **Copy button**. Open the destination card in the same browser tab.
+2. Select **Paste as new group** in the group tree, or open a group and choose **Paste buttons into group** or **Paste button**. Existing buttons stay in place. New buttons go at the end in their original order.
+3. Choose **Keep appearance** to carry over inherited colours, sizes and visibility, or **Use group style** (or **Use card style** for a new group) to follow the destination. Both options keep entity bindings, icons, labels and actions. Save the destination card.
+
+The copy is private to the current user and tab. You can paste it again until you clear it, copy something else or reload. When defaults differ, **Keep appearance** saves the original defaults under `style_parents`. Use **Copy or reset style** to follow the new parent again.
 
 ## Theme selector
 

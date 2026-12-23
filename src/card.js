@@ -19,7 +19,7 @@ const hpTint = (color, opacity) => opacity === 100 ? color : `color-mix(in srgb,
 // Inherit each field independently. Never copy inherited values back to the saved button.
 function hpStyle(item, config, group) {
   const style = Object.create(null);
-  for (const source of [config.style, group?.style, item?.style]) {
+  for (const {style:source} of hpStyleOwners(config,group,item)) {
     for (const [key,value] of Object.entries(source || {})) {
       if (Array.isArray(value)) continue;
       if (key==='volume_orientation') {
@@ -440,10 +440,11 @@ class HomePulseCard extends HTMLElement {
         if (!fixed) minimum = Math.max(minimum,margins+Math.max(volume || clock ? 208 : 78,3*text,1.4*px('icon'),4*px('pad')));
         const tile = box.querySelector('.tile');
         tile.dataset.kind=item.kind || 'button';
-        const entry = {item:{...item,...hpVisibility(config,g,item)},
+        const owners=hpStyleOwners(config,g,item);
+        const entry = {item:{...item,...hpVisibility(...owners)},
           button:box.querySelector('button'),slider:box.querySelector('input'),tile,baseColor:appearance.background_color,
           name:box.querySelector('.name'),icon:box.querySelector('.icon'),state:box.querySelector('.state'),
-          extra:box.querySelector('.extra'),group:g.title,owners:[config,g,item]};
+          extra:box.querySelector('.extra'),group:g.title,owners};
         tile.classList.toggle('no-border',entry.item.show_border === false);
         if (playerGroup>=0 && entry.item.kind==='button' && entry.item.show_name==null && entry.item.show_primary===false) {
           tile.classList.add('auto-music-name');
