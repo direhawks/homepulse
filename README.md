@@ -4,9 +4,9 @@ A Home Assistant dashboard card for lights, speakers, clocks, switches and senso
 
 <img src="assets/homepulse.png" width="916" alt="HomePulse greenhouse dashboard alongside its expandable group tree">
 
-*A fictional greenhouse with a world clock, grow lights, sensor readings and a speaker. See the [example configuration](demo/showcase.json).*
+*A fictional greenhouse with a world clock, grow lights, sensor readings and three vertical volume sliders. See the [example configuration](demo/showcase.json).*
 
-<!-- preview-digest: 86ef98e45a71f1b2acf453e81dda623c7084745047f2335b34976217e3b3f8aa -->
+<!-- preview-digest: e5244bc5acb693900b630ecb26a76b19191de589040ed21fb1455335cfd36809 -->
 
 ## Installation
 
@@ -67,23 +67,30 @@ groups:
 
 Choose **Volume** as the button type and select a `media_player` that supports setting the volume. The slider follows changes from the player. Tapping the name or icon does nothing by default. When the player is off, unavailable or lacks a usable volume level, the slider is disabled.
 
-Set the limit, dimensions and colours under **Volume** for the card, group or button. The example changes colour at 60% and limits this slider to 80%. Other controls can still raise the volume above that limit. Use `show_volume_state: false` or `show_volume_level: false` alongside `kind` to hide either part of the status.
+In **Volume**, choose horizontal (default) or vertical at card, group or button level. Set the width, track thickness, corner radius, colours and limit. The limit applies only to this slider. The icon, playback state and percentage can be hidden separately.
+
+For a combined player, put one vertical volume control in its own full-width group and enable **Show media player on the left** on the button. HomePulse places the other groups above Home Assistant’s media control and stretches the slider alongside both. No extra layout card is needed. Buttons with hidden status automatically use icons alone at 60 px or less. Set `show_name: true` to keep their names visible.
 
 ```yaml
 type: custom:homepulse-card
-language: en
 groups:
+  - columns: 2
+    show_primary: false
+    items:
+      - {kind: button, name: Jazz, entity: input_boolean.jazz, tap_action: {action: toggle}}
+      - {kind: button, name: Folk, entity: input_boolean.folk, tap_action: {action: toggle}}
   - items:
       - kind: volume
         entity: media_player.lounge
-        name: Volume
+        show_media_player: true
+        show_name: false
+        show_volume_state: false
         style:
-          volume_max: 80
-          volume_width: 50
+          volume_orientation: vertical
+          volume_vertical_width: 56
           volume_height: 30
           volume_radius: 12
-          volume_color: "#4355b9"
-          volume_rail_color: "#232740"
+          volume_max: 80
           thresholds:
             - {min: 60, fill: "#ffc374", icon_source: "mdi:volume-high"}
 ```

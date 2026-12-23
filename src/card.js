@@ -22,7 +22,9 @@ function hpStyle(item, config, group) {
   for (const source of [config.style, group?.style, item?.style]) {
     for (const [key,value] of Object.entries(source || {})) {
       if (Array.isArray(value)) continue;
-      if (key.endsWith('_color') ? /^#[0-9a-f]{6}$/i.test(value) : hpNumber(value) != null) {
+      if (key==='volume_orientation') {
+        if (value==='vertical' || value==='horizontal') style[key]=value;
+      } else if (key.endsWith('_color') ? /^#[0-9a-f]{6}$/i.test(value) : hpNumber(value) != null) {
         style[key] = value;
       }
     }
@@ -67,6 +69,8 @@ function hpFixedColumns(group) {
 
 const hpAutoColumns = group => group.layout === 'lights' || group.items.every(item=>item.kind==='volume' || item.kind==='clock') ? 1 : 4;
 
+const hpVerticalWidth = style => units(style.volume_vertical_width,hpVolumeDefaults.volume_vertical_width,44,160);
+
 const hpSides = ['top','right','bottom','left'];
 function applyAppearance(box, item, s) {
   const light = item.kind === 'light', volume = item.kind === 'volume';
@@ -74,7 +78,7 @@ function applyAppearance(box, item, s) {
     name: ['name_size',13,...hpTextRange], second: ['secondary_size',volume ? 11 : 12,...hpTextRange],
     icon: ['icon_size',light || volume ? 18 : 22,...hpIconRange], pad: ['padding',volume ? 20 : 8],
     gap: ['gap',volume ? 2 : 4], radius: ['radius',11], 'icon-gap': ['icon_gap',volume ? 5 : 3],
-    height: ['min_height',volume ? 48 : light ? 52 : 80,32,320]
+    height: ['min_height',volume && s.volume_orientation==='vertical' ? 158 : volume ? 48 : light ? 52 : 80,32,320]
   };
   for (const [k,[key,d,min=0,max=64]] of Object.entries(values)) {
     box.style.setProperty('--'+k, units(s[key],d,min,max)+'px');
@@ -102,6 +106,12 @@ function applyAppearance(box, item, s) {
     slider.style.setProperty('--track-height',units(s.volume_height,defaults.volume_height,2,40)+'px');
     slider.style.setProperty('--track-radius',units(s.volume_radius,defaults.volume_radius,0,32)+'px');
     if (s.volume_rail_color) slider.style.setProperty('--rail',s.volume_rail_color);
+    if (s.volume_orientation==='vertical') {
+      tile.classList.remove('row');
+      tile.classList.add('vertical-volume');
+      tile.style.setProperty('--vertical-width',hpVerticalWidth(s)+'px');
+      slider.setAttribute('aria-orientation','vertical');
+    }
   }
   const margins = hpSides.map(side=>units(s['margin_'+side],0,0,64));
   // Keep the requested margins unless they would squeeze out the label on a narrow tile.
@@ -289,6 +299,12 @@ class HomePulseCard extends HTMLElement {
         for (let i=0;i<g.items.length;i+=cols) {
           let tallest=rowHeight;
           for (const item of g.items.slice(i,i+cols)) {
+            if (item.kind==='volume') {
+              const style=hpStyle(item,this.cfg,g);
+              if (style.volume_orientation==='vertical') {
+                tallest=Math.max(tallest,units(style.min_height,158,32,320)/50);
+              }
+            }
             if (item.kind!=='clock') continue;
             const options={...hpClockDefaults,...item.clock};
             const count=Array.isArray(options.locations) ? Math.min(3,options.locations.length) : 0;
@@ -313,6 +329,7 @@ class HomePulseCard extends HTMLElement {
     }
     const reconnect=!this._hass || this._hass.user?.id!==value?.user?.id || this._hass.connection!==value?.connection;
     this._hass = value;
+    if (this.player) this.player.hass=value;
     if(reconnect)this.connectThemes();
     if (!this.cfg) return;
     this.syncTheme();
@@ -320,8 +337,17 @@ class HomePulseCard extends HTMLElement {
     this.refresh(prev);
   }
   get hass() { return this._hass; }
+  set preview(value) {
+    this._preview=Boolean(value);
+    this.updatePlayerMode();
+  }
+  get preview() { return this._preview; }
+  updatePlayerMode() {
+    if (this.playerSlot) this.playerSlot.inert=!!(this._editing || this.preview);
+  }
   set editMode(v) {
     this._editing = Boolean(v);
+    this.updatePlayerMode();
     if (this._editing) this.closePopup();
     this.surface?.classList.toggle('edit',this._editing);
     for (const e of this.entries.values()) if(e.slider) {
@@ -344,6 +370,7 @@ class HomePulseCard extends HTMLElement {
     const scroll = this.surface?.scrollTop || 0;
     this.cleanup();
     this.cfg = config;
+    this.playerSlot=this.player=null;
     this.lang = config.language==='en'?'en':'da';
     this.entries.clear();
     this.clocks=[];
@@ -373,6 +400,11 @@ class HomePulseCard extends HTMLElement {
     if (hpShowTitle(config)) {
       main.innerHTML = `<header><ha-icon icon="mdi:home-variant-outline"></ha-icon><span>${esc(config.title)}</span></header>`;
     }
+    const playerGroup=config.groups.findIndex(g=>{
+      const item=g.items[0];
+      return !g.half && g.items.length===1 && item.kind==='volume' && item.show_media_player===true &&
+        /^media_player\.[a-z0-9_]+$/.test(item.entity) && hpStyle(item,config,g).volume_orientation==='vertical';
+    });
     const renderGroup = gi=>{
       const g = config.groups[gi];
       const section = document.createElement('section');
@@ -413,6 +445,9 @@ class HomePulseCard extends HTMLElement {
           name:box.querySelector('.name'),icon:box.querySelector('.icon'),state:box.querySelector('.state'),
           extra:box.querySelector('.extra'),group:g.title,owners:[config,g,item]};
         tile.classList.toggle('no-border',entry.item.show_border === false);
+        if (playerGroup>=0 && entry.item.kind==='button' && entry.item.show_name==null && entry.item.show_primary===false) {
+          tile.classList.add('auto-music-name');
+        }
         const tap=getAction(item,'tap_action').action;
         if (tap==='themepulse_menu' || tap==='themepulse_calibrate') {
           entry.button.setAttribute('aria-haspopup','dialog');
@@ -427,9 +462,20 @@ class HomePulseCard extends HTMLElement {
         if (entry.slider) {
           entry.slider.disabled=!!this._editing;
           if (volume) {
+            entry.icon.hidden=entry.item.show_volume_icon===false;
+            const vertical=appearance.volume_orientation==='vertical';
+            if (vertical && g.items.length===1 && !g.half) {
+              section.classList.add('volume-column');
+              section.style.setProperty('--vertical-width',hpVerticalWidth(appearance)+'px');
+              if (config.groups.length===1 && !hpShowTitle(config) && gi!==playerGroup) {
+                surface.classList.add('vertical-only');
+                surface.style.maxWidth='min(100%, '+hpVerticalWidth(appearance)+'px)';
+                if (!(hpNumber(config.height)>0)) surface.style.height='100%';
+              }
+            }
             entry.maxVolume=Math.floor(units(appearance.volume_max,hpVolumeDefaults.volume_max,1,100));
             entry.slider.max=String(entry.maxVolume);
-            if (!show && !g.half && !hpShowTitle(config) && config.groups.length===1 && g.items.length===1) {
+            if (!show && !g.half && gi!==playerGroup && !hpShowTitle(config) && config.groups.length===1 && g.items.length===1) {
               surface.classList.add('single-volume');
               tile.classList.toggle('with-border',entry.item.show_border === true);
               surface.style.borderRadius=px('radius')+'px';
@@ -449,7 +495,11 @@ class HomePulseCard extends HTMLElement {
       } else grid.dataset.minimum=minimum;
       return section;
     };
+    // Only a dedicated group can own the side column. Keep item indices and
+    // events identical to the editor, even when the groups are reordered.
+    let lastGroup;
     for (const row of hpGroupRows(config.groups)) {
+      if (row[0]===playerGroup) continue;
       const first=config.groups[row[0]];
       let block;
       if (first.half) {
@@ -461,9 +511,33 @@ class HomePulseCard extends HTMLElement {
       } else {
         block=renderGroup(row[0]);
       }
-      const after=hpGap(config,config.groups[row.at(-1)],null);
+      lastGroup=config.groups[row.at(-1)];
+      const after=hpGap(config,lastGroup,null);
       if (after!=null) block.style.setProperty('--after',after+'px');
       main.append(block);
+    }
+    if (playerGroup>=0) {
+      const side=renderGroup(playerGroup);
+      const left=document.createElement('div');
+      left.className='music-left';
+      if (main.childElementCount) {
+        const controls=document.createElement('div');
+        controls.className='music-controls';
+        controls.style.background=surface.style.background;
+        controls.append(...main.children);
+        left.append(controls);
+      }
+      surface.classList.add('with-player');
+      surface.style.background='transparent';
+      const slot=this.playerSlot=document.createElement('div');
+      slot.className='music-player';
+      left.append(slot);
+      main.append(left,side);
+      main.style.setProperty('--side-width',side.style.getPropertyValue('--vertical-width'));
+      main.style.setProperty('--music-gap',units(config.group_gap,8,0,96)+'px');
+      if (lastGroup) left.style.gap=hpGap(config,lastGroup,8)+'px';
+      this.updatePlayerMode();
+      this.mountPlayer(slot,config.groups[playerGroup].items[0].entity);
     }
     if (!this.entries.size) {
       main.insertAdjacentHTML('beforeend','<div class="empty">'+(this.lang==='da'?'Tilføj en knap i kortets editor.':'Add a button in the card editor.')+'</div>');
@@ -476,6 +550,29 @@ class HomePulseCard extends HTMLElement {
     this.watch();
     surface.scrollTop = scroll;
     this.connectThemes();
+  }
+  async mountPlayer(slot,entity) {
+    // HA loads media-control lazily. Its placeholder requests a rebuild once
+    // registered. Ignore a late response if the editor replaced the layout.
+    try {
+      const helpers=await window.loadCardHelpers();
+      if (slot!==this.playerSlot) return;
+      const mount=()=>{
+        if (slot!==this.playerSlot) return;
+        const player=helpers.createCardElement({type:'media-control',entity});
+        player.addEventListener('ll-rebuild',event=>{
+          event.stopPropagation();
+          if (slot===this.playerSlot && this.player===player) mount();
+        },{once:true});
+        this.player=player;
+        if (this.hass) player.hass=this.hass;
+        slot.replaceChildren(player);
+      };
+      mount();
+    } catch {
+      if (slot===this.playerSlot) slot.textContent=this.lang==='da'
+        ? 'Kunne ikke indlæse afspilleren i Home Assistant.' : 'Could not load the Home Assistant media player.';
+    }
   }
   refresh(previous,clock=false,onlyTheme=false) {
     const states = this._hass?.states || {};
@@ -546,6 +643,7 @@ class HomePulseCard extends HTMLElement {
     const label=e.state.textContent;
     e.state.hidden=!label;
     e.name.parentElement.hidden=e.name.hidden && !label && !e.model.lines.length;
+    if (volume) e.button.hidden=e.icon.hidden && e.name.parentElement.hidden;
     e.button.setAttribute('aria-label',[e.accessibleName,label,...e.model.lines].filter(Boolean).join(', '));
     const theme=e.item.kind==='theme';
     const choice=theme && e.item['theme_icon_'+e.model.status];

@@ -708,25 +708,46 @@ class HomePulseEditor extends HTMLElement {
           ${number('transition_ms',t('Overgang i ms','Fade in ms'),100,0,500,true,'ms')}
           <small>${!group && !all ? '<b data-fade-support></b> ' : ''}
             ${t('Vælg 0 for at bruge lampens normale indstilling.','Set 0 to use the usual device settings.')}</small>`;
-      if (key === 'volume') return `
-        ${number('volume_max',t('Maks. lydstyrke (%)','Max volume (%)'),hpVolumeDefaults.volume_max,1,100,true,'%')}
-        <small>${t('Grænsen gælder kun for lydstyrkeskyderen i HomePulse.',
-          'This limit only applies to the volume slider in HomePulse.')}</small>
-        <h3>${t('Visning','Display')}</h3>
-        ${showInfo('show_volume_state',t('Vis afspilningsstatus','Show playback state'))}
-        ${showInfo('show_volume_level',t('Vis lydstyrke i procent','Show volume percentage'))}
-        ${visible.show_primary === false ? `<small>${t('Slå Vis primær status til under Visning af status for at se teksten.',
-          'Enable Show primary status under Status visibility to see the text.')}</small>` : ''}
-        <h3>${t('Skyder','Slider')}</h3>
-        ${number('volume_width',t('Bredde (%)','Width (%)'),hpVolumeDefaults.volume_width,15,85,true,'%')}
-        ${number('volume_height',t('Tykkelse i px','Thickness in px'),hpVolumeDefaults.volume_height,2,40,true)}
-        ${number('volume_radius',t('Hjørneradius i px','Corner radius in px'),hpVolumeDefaults.volume_radius,0,32,true)}
-        <div class="two">
-          ${color('volume_color',t('Aktiv','Fill'),hpVolumeDefaults.volume_color)}
-          ${color('volume_rail_color',t('Baggrund','Track'),this.volumeRail)}
-        </div>
-        <small>${t('Under Tilstande og grænseværdier kan du ændre skyderens farve efter lydstyrken.',
-          'Use States and thresholds to change the slider colour with the volume.')}</small>`;
+      if (key === 'volume') {
+        const orientation = style.volume_orientation ?? hpVolumeDefaults.volume_orientation;
+        const direction = t('Retning','Orientation');
+        const vertical = orientation === 'vertical';
+        const player = vertical && volume ? `
+          ${g.items.length===1 && !g.half ? `<label class="check">
+            <input type="checkbox" name="show_media_player" ${item.show_media_player===true ? 'checked' : ''}>
+            ${t('Vis medieafspiller til venstre','Show media player on the left')}</label>` : ''}
+          <small>${t('For at vise afspilleren skal højttaleren stå alene i en gruppe med fuld bredde. De øvrige grupper vises over afspilleren.',
+            'To show the player, keep the speaker alone in a full-width group. The other groups appear above the player.')}</small>` : '';
+        return `
+          ${number('volume_max',t('Maks. lydstyrke (%)','Max volume (%)'),hpVolumeDefaults.volume_max,1,100,true,'%')}
+          <small>${t('Grænsen gælder kun for lydstyrkeskyderen i HomePulse.',
+            'This limit only applies to the volume slider in HomePulse.')}</small>
+          <h3>${t('Visning','Display')}</h3>
+          ${showInfo('show_volume_icon',t('Vis ikon','Show icon'))}
+          ${showInfo('show_volume_state',t('Vis afspilningsstatus','Show playback state'))}
+          ${showInfo('show_volume_level',t('Vis lydstyrke i procent','Show volume percentage'))}
+          ${visible.show_primary === false ? `<small>${t('Slå Vis primær status til under Visning af status for at se teksten.',
+            'Enable Show primary status under Status visibility to see the text.')}</small>` : ''}
+          <h3>${t('Skyder','Slider')}</h3>
+          <div class="property">
+            ${select('style.volume_orientation',direction,{
+              horizontal:t('Vandret','Horizontal'),vertical:t('Lodret','Vertical')
+            },orientation)}
+            ${reset('volume_orientation',direction)}
+          </div>
+          ${player}
+          ${vertical
+            ? number('volume_vertical_width',t('Bredde i px','Width in px'),hpVolumeDefaults.volume_vertical_width,44,160,true)
+            : number('volume_width',t('Bredde (%)','Width (%)'),hpVolumeDefaults.volume_width,15,85,true,'%')}
+          ${number('volume_height',t('Tykkelse i px','Thickness in px'),hpVolumeDefaults.volume_height,2,40,true)}
+          ${number('volume_radius',t('Hjørneradius i px','Corner radius in px'),hpVolumeDefaults.volume_radius,0,32,true)}
+          <div class="two">
+            ${color('volume_color',t('Aktiv','Fill'),hpVolumeDefaults.volume_color)}
+            ${color('volume_rail_color',t('Baggrund','Track'),this.volumeRail)}
+          </div>
+          <small>${t('Under Tilstande og grænseværdier kan du ændre skyderens farve efter lydstyrken.',
+            'Use States and thresholds to change the slider colour with the volume.')}</small>`;
+      }
       return `${all ? cardMargins() : ''}
         <h3>${t('Knappernes afstand og form i px','Button spacing and shape in px')}</h3>
         <div class="two">
@@ -871,6 +892,7 @@ class HomePulseEditor extends HTMLElement {
       if (final) field.value = value;
     }
     if (path === 'group.show_title') value = value === '' ? undefined : value === 'true';
+    if (path === 'show_media_player' && !value) value = undefined;
     if (path === 'width') {
       const raw=value.trim(), percent=hpWidthPercent(raw);
       this.message();
@@ -973,7 +995,7 @@ class HomePulseEditor extends HTMLElement {
         }
       }
       root.querySelector(`[data-cmd="reset-${scope==='style' ? key : path}"]`).disabled = false;
-      return this.commit();
+      return this.commit(path === 'style.volume_orientation');
     }
     if (path === 'kind' && value === 'theme' && this.item.kind !== 'theme') {
       // Only an explicit conversion resets the bindings. Loading a saved selector
@@ -1252,7 +1274,7 @@ class HomePulseEditor extends HTMLElement {
     input[type=color]{padding:3px}
     .restore{font-size:18px;padding:0;color:var(--link)}
     .restore:disabled{background:transparent;color:var(--sub);border-color:transparent}
-    :is(.property,.scale):has(.restore:enabled) :is(input[type=number],input[type=color]){border-color:var(--link)}
+    :is(.property,.scale):has(.restore:enabled) :is(input[type=number],input[type=color],select){border-color:var(--link)}
     #status:empty{display:none}
     #status{font-size:12px}
     #status .tools{margin-top:5px}

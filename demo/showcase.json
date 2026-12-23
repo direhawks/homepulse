@@ -45,13 +45,17 @@
         ]
       },
       {
-        "title": "Musik",
-        "columns": 1,
+        "title": "Højttalere",
+        "columns": 3,
+        "show_volume_state": false,
+        "style": {"volume_orientation": "vertical", "volume_vertical_width": 140,
+          "volume_color": "#718de0", "volume_rail_color": "#303c55", "volume_height": 22,
+          "min_height": 178, "icon_size": 18, "icon_color": "#91afff", "secondary_size": 12,
+          "thresholds": [{"min": 60, "fill": "#ffc374", "icon_source": "mdi:volume-high"}]},
         "items": [
-          {"kind": "volume", "entity": "media_player.demo_radio", "name": "Højttaler", "icon": "mdi:speaker",
-           "style": {"min_height": 58, "icon_size": 20, "icon_color": "#91afff", "secondary_size": 12,
-             "volume_color": "#718de0", "volume_rail_color": "#303c55",
-             "thresholds": [{"min": 60, "fill": "#ffc374", "icon_source": "mdi:volume-high"}]}}
+          {"kind": "volume", "entity": "media_player.demo_radio", "name": "Orangeri", "icon": "mdi:speaker"},
+          {"kind": "volume", "entity": "media_player.demo_patio", "name": "Udestue", "icon": "mdi:speaker", "style": {"volume_color": "#8fdaac"}},
+          {"kind": "volume", "entity": "media_player.demo_studio", "name": "Værksted", "icon": "mdi:speaker"}
         ]
       },
       {
@@ -78,6 +82,8 @@
   },
   "states": {
     "media_player.demo_radio": {"state": "playing", "attributes": {"volume_level": 0.38, "supported_features": 4}},
+    "media_player.demo_patio": {"state": "playing", "attributes": {"volume_level": 0.19, "supported_features": 4}},
+    "media_player.demo_studio": {"state": "playing", "attributes": {"volume_level": 0.62, "supported_features": 4}},
     "sensor.demo_air_temp": {"state": "23.4", "attributes": {"unit_of_measurement": "°C"}},
     "sensor.demo_air_humidity": {"state": "64", "attributes": {"unit_of_measurement": "%"}},
     "sensor.demo_soil": {"state": "41", "attributes": {"unit_of_measurement": "%"}},
