@@ -6,13 +6,39 @@ A Home Assistant dashboard card for lights, speakers, clocks, switches and senso
 
 *A fictional greenhouse with a world clock, grow lights, sensor readings and three vertical volume sliders. See the [example configuration](demo/showcase.json).*
 
-<!-- preview-digest: 45c696857792f088a7dab6ae191e574e981f626d0788244a9211d4e6218cc45c -->
+<!-- preview-digest: 967a0f271dc6f7f8754cc896f2197c6ed5c4d03c6f5ea549141e58dc46688f57 -->
 
 ## Installation
 
 Add `direhawks/homepulse` to HACS as a custom Dashboard repository, install HomePulse and refresh Home Assistant. For manual installation, copy [homepulse-card.js](https://github.com/direhawks/homepulse/releases/latest/download/homepulse-card.js) to `/config/www/` and register `/local/homepulse-card.js` as a JavaScript module.
 
 Add **HomePulse** in the dashboard editor. Leave width and height on Auto to fit the Masonry column or set a width in pixels or percent, e.g. `width: "75%"`. The editor supports English and Danish.
+
+## Compact DUO
+
+Choose **Layout and spacing → Compact DUO** for a group of status buttons. The icon is placed beside the name and status, centred as one block inside each box. The group's **Shape, spacing and margins** settings control horizontal and vertical alignment and optional maximum box width; individual buttons can override them. Use the group layout settings to choose a shared background, divider and gap. The existing per-state icon and colour rules work as before. Lights, volume and clocks keep their specialized controls.
+
+```yaml
+type: custom:homepulse-card
+groups:
+  - layout: duo
+    columns: 2
+    show_title: false
+    duo_shared: true
+    duo_divider: true
+    duo_gap: 0
+    duo_background_color: '#19292f'
+    duo_radius: 8
+    style:
+      duo_align: center
+      duo_vertical_align: center
+      min_height: 50
+      icon_size: 36
+      padding: 4
+    items:
+      - {kind: button, entity: sensor.greenhouse_temperature, name: Temperature, icon: 'mdi:thermometer'}
+      - {kind: button, entity: sensor.greenhouse_humidity, name: Humidity, icon: 'mdi:water-percent'}
+```
 
 ## Copy groups and buttons
 

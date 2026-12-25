@@ -193,3 +193,14 @@ ha-card.with-player{border:0;box-shadow:none;border-radius:0;overflow:visible}
 @container unit (max-width:60px){
   .music-controls .auto-music-name .labels:has(.state[hidden]+.extra[hidden]){display:none}
 }
+
+/* DUO uses the existing button and rule engine, with a horizontal content block. */
+.duo-grid.duo-shared{background:var(--duo-fill);border-radius:var(--duo-radius)}
+.duo-grid .box{position:relative}
+.duo-grid.duo-divider .box:not(.duo-first)::before{content:"";position:absolute;inset-block:20%;inset-inline-start:calc(var(--grid-gap) / -2);width:1px;background:var(--line);pointer-events:none;z-index:2}
+.duo-grid .tile.duo{width:min(calc(100% - var(--duo-margin-left,0px) - var(--duo-margin-right,0px)),var(--duo-width));align-self:center;justify-content:var(--duo-vertical);gap:0}
+.duo .control{flex:0 0 auto;flex-direction:row;justify-content:var(--duo-align);align-items:center;text-align:start;gap:min(var(--icon-gap),10cqi)}
+.duo .icon{margin:0;--size:min(var(--icon),100cqi)}
+.duo .control:has(.labels:not([hidden])) .icon{--size:min(var(--icon),42cqi)}
+.duo .labels{flex:0 1 auto;min-width:0;max-width:100%}
+.duo .name,.duo .state,.duo .extra{overflow-wrap:anywhere}

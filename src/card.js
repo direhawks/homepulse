@@ -22,7 +22,9 @@ function hpStyle(item, config, group) {
   for (const {style:source} of hpStyleOwners(config,group,item)) {
     for (const [key,value] of Object.entries(source || {})) {
       if (Array.isArray(value)) continue;
-      if (key==='volume_orientation') {
+      if (key==='duo_align' || key==='duo_vertical_align') {
+        if (['start','center','end'].includes(value)) style[key]=value;
+      } else if (key==='volume_orientation') {
         if (value==='vertical' || value==='horizontal') style[key]=value;
       } else if (key.endsWith('_color') ? /^#[0-9a-f]{6}$/i.test(value) : hpNumber(value) != null) {
         style[key] = value;
@@ -67,27 +69,33 @@ function hpFixedColumns(group) {
   return Number.isSafeInteger(count) && count > 0 ? count : null;
 }
 
-const hpAutoColumns = group => group.layout === 'lights' || group.items.every(item=>item.kind==='volume' || item.kind==='clock') ? 1 : 4;
+const hpAutoColumns = group => group.layout === 'lights' || group.items.every(item=>item.kind==='volume' || item.kind==='clock') ? 1 : group.layout==='duo' ? 2 : 4;
 
 const hpVerticalWidth = style => units(style.volume_vertical_width,hpVolumeDefaults.volume_vertical_width,44,160);
 
 const hpSides = ['top','right','bottom','left'];
 // Icon-only tiles with inherited automatic height need no reserved text space.
 // Explicit minimum heights, row controls, clocks and sliders keep their layout.
+function hpDuoDividers(grid,cols) {
+  if (!grid.classList.contains('duo-divider')) return;
+  Array.from(grid.children).forEach((box,i)=>box.classList.toggle('duo-first',i%cols===0));
+}
+
 function hpCompactTile(item, group, style) {
-  return group.layout!=='lights' && !['light','volume','clock'].includes(item.kind)
+  return group.layout!=='lights' && group.layout!=='duo' && !['light','volume','clock'].includes(item.kind)
     && hpNumber(style.min_height)==null && item.show_name===false && item.show_primary===false
     && (item.show_secondary===false || !item.secondary_entity)
     && (item.show_secondary2===false || !item.secondary2_entity);
 }
 
 function applyAppearance(box, item, s) {
+  const duo=box.classList.contains('duo-box');
   const light = item.kind === 'light', volume = item.kind === 'volume';
   const values = {
     name: ['name_size',13,...hpTextRange], second: ['secondary_size',volume ? 11 : 12,...hpTextRange],
-    icon: ['icon_size',light || volume ? 18 : 22,...hpIconRange], pad: ['padding',volume ? 20 : 8],
-    gap: ['gap',volume ? 2 : 4], radius: ['radius',11], 'icon-gap': ['icon_gap',volume ? 5 : 3],
-    height: ['min_height',volume && s.volume_orientation==='vertical' ? 158 : volume ? 48 : light ? 52 : 80,32,320]
+    icon: ['icon_size',light || volume ? 18 : duo ? 36 : 22,...hpIconRange], pad: ['padding',volume ? 20 : duo ? 4 : 8],
+    gap: ['gap',volume ? 2 : duo ? 2 : 4], radius: ['radius',11], 'icon-gap': ['icon_gap',volume ? 5 : duo ? 6 : 3],
+    height: ['min_height',volume && s.volume_orientation==='vertical' ? 158 : volume ? 48 : light ? 52 : duo ? 48 : 80,32,320]
   };
   for (const [k,[key,d,min=0,max=64]] of Object.entries(values)) {
     box.style.setProperty('--'+k, units(s[key],d,min,max)+'px');
@@ -96,6 +104,11 @@ function applyAppearance(box, item, s) {
     if (/^#[0-9a-f]{6}$/i.test(s[key])) box.style.setProperty('--'+which+'-color',s[key]);
   }
   const tile = box.querySelector('.tile');
+  if (duo) {
+    tile.style.setProperty('--duo-align',s.duo_align || 'center');
+    tile.style.setProperty('--duo-vertical',s.duo_vertical_align || 'center');
+    tile.style.setProperty('--duo-width',hpNumber(s.duo_width)>0 ? units(s.duo_width,320,40,4096)+'px' : '100%');
+  }
   const fill = hpBackground(s);
   // Only an explicit button opacity should let the card show through.
   if (fill.color || s.background_opacity != null) {
@@ -126,9 +139,11 @@ function applyAppearance(box, item, s) {
   // Keep the requested margins unless they would squeeze out the label on a narrow tile.
   for (const [i,side] of hpSides.entries()) {
     const gap = margins[i]+'px';
-    tile.style.setProperty('margin-'+side, i%2
+    const margin=i%2
       ? 'min('+gap+', max(0px, 50cqi - min(var(--pad), 12cqi) - max(25px, 0.6 * max(var(--name), var(--second)))))'
-      : gap);
+      : gap;
+    tile.style.setProperty('margin-'+side,margin);
+    if (duo && i%2) tile.style.setProperty('--duo-margin-'+side,margin);
   }
   if (!volume && s.padding != null) tile.style.padding = 'var(--pad) min(var(--pad), 12cqi)';
   return margins[1] + margins[3];
@@ -287,8 +302,9 @@ class HomePulseCard extends HTMLElement {
       if(n===5 || n===6) count=3;
       else if(n%(count-1)===0) count--;
     }
-    grid.classList.toggle('balanced',count===3 && n===5);
+    grid.classList.toggle('balanced',!grid.classList.contains('duo-grid') && count===3 && n===5);
     count = Math.max(1, Math.min(n,count));
+    if (grid.classList.contains('duo-grid')) hpDuoDividers(grid,count);
     if (group.style.getPropertyValue('--cols') !== String(count)) group.style.setProperty('--cols',count);
   }
   getCardSize() {
@@ -310,7 +326,11 @@ class HomePulseCard extends HTMLElement {
           for (const item of g.items.slice(i,i+cols)) {
             const style=hpStyle(item,this.cfg,g);
             const effective={...item,...hpVisibility(...hpStyleOwners(this.cfg,g,item))};
-            const estimated=hpCompactTile(effective,g,style)
+            const estimated=g.layout==='duo' && !['light','volume','clock'].includes(item.kind)
+              ? Math.max(units(style.min_height,48,32,320),units(style.icon_size,36,...hpIconRange)+2*units(style.padding,4,0,64)+2,
+                (effective.show_name===false?0:1.22*units(style.name_size,13,...hpTextRange))+(effective.show_primary===false?0:1.22*units(style.secondary_size,12,...hpTextRange))+2*units(style.padding,4,0,64)+4)
+                + units(style.margin_top,0,0,64)+units(style.margin_bottom,0,0,64)
+              : hpCompactTile(effective,g,style)
               ? Math.max(44,units(style.icon_size,22,...hpIconRange)+2*units(style.padding,8,0,64)+2)
                 + units(style.margin_top,0,0,64)+units(style.margin_bottom,0,0,64)
               : rowHeight*50;
@@ -424,7 +444,7 @@ class HomePulseCard extends HTMLElement {
       const g = config.groups[gi];
       const section = document.createElement('section');
       if (g.half) section.classList.add('half');
-      const rows = g.layout==='lights';
+      const rows = g.layout==='lights', duo = g.layout==='duo';
       const show = hpShowGroup(config,g);
       if (!show) this.closed.delete(gi);
       const open = !this.closed.has(gi);
@@ -434,13 +454,25 @@ class HomePulseCard extends HTMLElement {
         <span>${esc(g.title)}</span><ha-icon icon="mdi:chevron-down"></ha-icon></button>`:'')+
         `<div class="group" data-cols="${cols}" ${fixed?'':'data-auto'} ${open?'':'hidden'}><div class="items ${rows?'rows':''}"></div></div>`;
       const grid = section.querySelector('.items');
+      if (duo) {
+        grid.classList.add('duo-grid');
+        grid.style.setProperty('--grid-gap',units(g.duo_gap,4,0,64)+'px');
+        grid.classList.toggle('duo-divider',g.duo_divider===true);
+        if (g.duo_shared===true) {
+          grid.classList.add('duo-shared');
+          const bg=hpBackground({background_color:g.duo_background_color,background_opacity:g.duo_background_opacity});
+          grid.style.setProperty('--duo-fill',hpTint(bg.color || 'var(--tile-base)',bg.opacity));
+          grid.style.setProperty('--duo-radius',units(g.duo_radius,8,0,64)+'px');
+        }
+      }
       let minimum = 78, largestText = 0;
       g.items.forEach((item,ii)=>{
         const id = gi+':'+ii, light = item.kind==='light', volume = item.kind==='volume';
         const clock = item.kind==='clock';
         const box = document.createElement('div');
-        box.className='box';
-        box.innerHTML = `<div class="tile ${(rows && !clock) || volume?'row':''}">
+        const compact=duo && !light && !volume && !clock;
+        box.className=compact?'box duo-box':'box';
+        box.innerHTML = `<div class="tile ${compact?'duo':(rows && !clock) || volume || (duo && light)?'row':''}">
           <button type="button" data-item="${id}" class="control">
             ${clock?'':`<span class="icon" aria-hidden="true"></span>
             <span class="labels"><span class="name"></span><span class="state"></span><span class="extra"></span></span>`}
@@ -460,7 +492,8 @@ class HomePulseCard extends HTMLElement {
           button:box.querySelector('button'),slider:box.querySelector('input'),tile,baseColor:appearance.background_color,
           name:box.querySelector('.name'),icon:box.querySelector('.icon'),state:box.querySelector('.state'),
           extra:box.querySelector('.extra'),group:g.title,owners};
-        tile.classList.toggle('no-border',entry.item.show_border === false);
+        tile.classList.toggle('no-border',entry.item.show_border === false || (compact && g.duo_shared===true && entry.item.show_border!==true));
+        if (compact && g.duo_shared===true && appearance.background_color==null && appearance.background_opacity==null) tile.style.setProperty('--tile-fill','transparent');
         tile.classList.toggle('compact-auto',hpCompactTile(entry.item,g,appearance));
         if (playerGroup>=0 && entry.item.kind==='button' && entry.item.show_name==null && entry.item.show_primary===false) {
           tile.classList.add('auto-music-name');
@@ -509,7 +542,8 @@ class HomePulseCard extends HTMLElement {
         // for actual items, reserving any unused space at the end of a short row.
         grid.parentElement.style.setProperty('--cols',fixed);
         if (fixed > g.items.length) grid.style.setProperty('--tracks',g.items.length);
-      } else grid.dataset.minimum=minimum;
+      } else grid.dataset.minimum=duo?Math.max(minimum,125):minimum;
+      if (duo) hpDuoDividers(grid,cols);
       return section;
     };
     // Only a dedicated group can own the side column. Keep item indices and

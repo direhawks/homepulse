@@ -598,7 +598,7 @@ class HomePulseEditor extends HTMLElement {
     };
 
     const groupLayout = () => `<div class="two">
-          ${select('group.layout', t('Visning', 'Layout'), {tiles:t('Knapper','Tiles'), lights:t('Lysrækker','Light rows')}, g.layout || 'tiles')}
+          ${select('group.layout', t('Visning', 'Layout'), {tiles:t('Knapper','Tiles'), lights:t('Lysrækker','Light rows'), duo:t('DUO kompakt','Compact DUO')}, g.layout || 'tiles')}
           <div class="gap-field">
             ${field('group.columns', t('Kolonner', 'Columns'), hpFixedColumns(g), 'type="number" min="1" step="1" placeholder="Auto"')}
             ${button('clear-group.columns','Auto',hpFixedColumns(g)==null)}
@@ -606,6 +606,15 @@ class HomePulseEditor extends HTMLElement {
         </div>
         <small>${t('Angiv et fast antal kolonner, eller vælg Auto for at tilpasse antallet til bredden.',
           'Enter a fixed column count or choose Auto to fit the available width.')}</small>
+        ${g.layout==='duo' ? `
+          <label class="check"><input name="group.duo_shared" type="checkbox" ${g.duo_shared===true?'checked':''}>${t('Fælles baggrund','Shared background')}</label>
+          <label class="check"><input name="group.duo_divider" type="checkbox" ${g.duo_divider===true?'checked':''}>${t('Skillelinje mellem knapper','Divider between buttons')}</label>
+          ${field('group.duo_gap',t('Afstand mellem kasser i px','Space between boxes in px'),g.duo_gap ?? 4,'type="number" min="0" max="64"')}
+          ${g.duo_shared===true?`<div class="two">
+            ${field('group.duo_background_color',t('Fælles baggrundsfarve','Shared background colour'),g.duo_background_color || this.tileBase,'type="color"')}
+            ${field('group.duo_background_opacity',t('Opacitet (%)','Opacity (%)'),g.duo_background_opacity ?? 100,'type="number" min="0" max="100"')}
+            ${field('group.duo_radius',t('Fælles hjørneradius','Shared corner radius'),g.duo_radius ?? 8,'type="number" min="0" max="64"')}
+          </div>`:''}` : ''}
         <label class="check"><input name="group.half" type="checkbox" ${g.half ? 'checked' : ''}>${t('Halv bredde, når der er plads', 'Half width when space allows')}</label>
         ${gapField('group.gap_after',t('Afstand efter gruppen i px','Space after group in px'),
           g.gap_after,t('Følg kortet','Follow card'),config.group_gap)}
@@ -788,6 +797,7 @@ class HomePulseEditor extends HTMLElement {
       const theme = !all && !group && item?.kind==='theme';
       const volume = !all && !group && item?.kind === 'volume';
       const style = this.effectiveStyle;
+      const duo = !all && g.layout==='duo' && (group || !['light','volume','clock'].includes(item.kind));
       if (key === 'visibility') return `
         ${showInfo('show_name',t('Vis knapnavn','Show button name'))}
         ${showInfo('show_primary',t('Vis primær status','Show primary status'))}
@@ -797,7 +807,7 @@ class HomePulseEditor extends HTMLElement {
           'Only the text is hidden. Icons, colours and actions still follow the entities.')}</small>`;
       const number = (key, label, value, min = 0, max = 64, slider = false, unit = 'px') => {
         // Light rows and tiles use different icon sizes and minimum heights by default.
-        const auto = (key === 'min_height' || ((all || group) && key === 'icon_size')) && style[key] == null;
+        const auto = (key === 'duo_width' || key === 'min_height' || ((all || group) && key === 'icon_size')) && style[key] == null;
         const current = units(style[key],value,min,max);
         const bounds = `min="${min}" max="${max}"`;
         const input = `<input type="number" ${bounds} value="${auto ? '' : current}" placeholder="Auto"
@@ -817,7 +827,7 @@ class HomePulseEditor extends HTMLElement {
             '<small>'+t('Fjerner kopierede standarder og bevarer egne ændringer.','Remove copied defaults and keep individual overrides.')+'</small>' : ''}`;
       if (key === 'sizes') return `${number('name_size', t('Knapnavn','Button name'), 13, ...hpTextRange, true)}
         ${theme ? '' : number('secondary_size', t('Sekundær tekst','Secondary text'), volume ? 11 : 12, ...hpTextRange, true)}
-        ${number('icon_size', t('Ikon','Icon'), light || volume ? 18 : 22, ...hpIconRange, true)}
+        ${number('icon_size', t('Ikon','Icon'), light || volume ? 18 : duo ? 36 : 22, ...hpIconRange, true)}
         <small>${t(`Tekst op til ${hpTextRange[1]} px og ikoner op til ${hpIconRange[1]} px. Ikonet tilpasses knappens bredde.`,
           `Text up to ${hpTextRange[1]} px and icons up to ${hpIconRange[1]} px. Icons scale down to fit the button.`)}</small>`;
       if (key === 'colors') {
@@ -896,14 +906,22 @@ class HomePulseEditor extends HTMLElement {
           <small>${t('Under Tilstande og grænseværdier kan du ændre skyderens farve efter lydstyrken.',
             'Use States and thresholds to change the slider colour with the volume.')}</small>`;
       }
+      const alignment=(key,label,vertical=false)=>`<div class="property">
+        ${select('style.'+key,label,{start:vertical?t('Top','Top'):t('Venstre','Left'),center:t('Midt','Centre'),end:vertical?t('Bund','Bottom'):t('Højre','Right')},style[key] || 'center')}
+        ${reset(key,label)}</div>`;
       return `${all ? cardMargins() : ''}
+        ${duo?`<h3>DUO</h3>
+          ${alignment('duo_align',t('Vandret placering','Horizontal alignment'))}
+          ${alignment('duo_vertical_align',t('Lodret placering','Vertical alignment'),true)}
+          ${number('duo_width',t('Maks. kassebredde i px','Max box width in px'),180,40,4096,true)}
+          <small>${t('Auto fylder hele kolonnen. Knapper kan tilsidesætte gruppens placering.','Auto fills the column. Buttons can override group alignment.')}</small>`:''}
         <h3>${t('Knappernes afstand og form i px','Button spacing and shape in px')}</h3>
         <div class="two">
-          ${number('min_height',t('Min. højde','Min height'),volume ? 48 : light ? 52 : 80,32,320)}
+          ${number('min_height',t('Min. højde','Min height'),volume ? 48 : light ? 52 : duo ? 48 : 80,32,320)}
           ${number('radius',t('Hjørneradius','Corner radius'),11)}
-          ${number('padding',volume ? t('Luft i siderne','Side padding') : t('Indvendig afstand','Inner padding'),volume ? 20 : 8)}
-          ${number('gap',t('Mellemrum','Gap'),volume ? 2 : 4)}
-          ${!all && !group && item.kind==='clock' ? '' : number('icon_gap',t('Luft efter ikon','Gap after icon'),volume ? 5 : 3)}
+          ${number('padding',volume ? t('Luft i siderne','Side padding') : t('Indvendig afstand','Inner padding'),volume ? 20 : duo ? 4 : 8)}
+          ${number('gap',t('Mellemrum','Gap'),volume ? 2 : duo ? 2 : 4)}
+          ${!all && !group && item.kind==='clock' ? '' : number('icon_gap',t('Luft efter ikon','Gap after icon'),volume ? 5 : duo ? 6 : 3)}
         </div>
         <h3>${t('Knappernes ydre marginer i px','Outer button margins in px')}</h3>
         ${Object.entries(sides).map(([side,label]) => number('margin_' + side,label,0,0,64,true)).join('')}`;
@@ -1174,7 +1192,7 @@ class HomePulseEditor extends HTMLElement {
       root.querySelector('.icon-line img')?.remove();
       root.querySelector('[data-cmd="clear-icon"]')?.remove();
     }
-    const redraw = ['kind', 'theme', 'language', 'show_title'].includes(path) || key === 'confirmation'
+    const redraw = ['kind', 'theme', 'language', 'show_title', 'group.layout', 'group.duo_shared'].includes(path) || key === 'confirmation'
       || (path === 'background_opacity' && value === undefined);
     this.commit(redraw);
   }
