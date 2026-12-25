@@ -19,9 +19,10 @@
       },
       {
         "title": "Orangeriet",
-        "layout": "tiles",
+        "layout": "duo",
         "columns": 3,
-        "style": {"secondary_size": 19, "secondary_color": "#f0f5fb", "name_color": "#bcc8d5", "icon_size": 28, "min_height": 106},
+        "duo_shared": true, "duo_divider": true, "duo_gap": 0,
+        "style": {"secondary_size": 15, "secondary_color": "#f0f5fb", "name_color": "#bcc8d5", "icon_size": 28, "min_height": 58, "padding": 4},
         "items": [
           {"kind": "button", "entity": "sensor.demo_air_temp", "name": "Temperatur", "icon": "mdi:thermometer", "style": {"icon_color": "#ffc374"}},
           {"kind": "button", "entity": "sensor.demo_air_humidity", "name": "Luftfugtighed", "icon": "mdi:water-percent", "style": {"icon_color": "#81caff"}},

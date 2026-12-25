@@ -1,5 +1,11 @@
 # HomePulse
 
+## 1.12.0
+
+- Add Compact DUO groups with the icon beside the name and status, automatic or fixed columns, and compact button height.
+- Centre the entire icon-and-text block in each box, or choose left/right and top/bottom at group or button level. Set a maximum box width, gap, shared background, opacity, radius and optional dividers.
+- Keep existing tiles, light rows, sliders, clocks, actions, and state-specific colours and icons unchanged.
+
 ## 1.11.1
 
 - Fit automatically sized icon-only tiles to their visible artwork instead of reserving an 80px minimum or a square for wide images. Keep explicit minimum heights, labelled tiles, sliders and touch targets intact.
