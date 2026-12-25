@@ -1,5 +1,10 @@
 # HomePulse
 
+## 1.11.1
+
+- Fit automatically sized icon-only tiles to their visible artwork instead of reserving an 80px minimum or a square for wide images. Keep explicit minimum heights, labelled tiles, sliders and touch targets intact.
+- Show inherited automatic minimum heights accurately in the editor. Zero group spacing remains zero.
+
 ## 1.11.0
 
 - Copy a group or one button between HomePulse cards in the same browser tab. Paste a group intact or append its buttons to an existing group in order.

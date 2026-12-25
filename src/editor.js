@@ -797,7 +797,7 @@ class HomePulseEditor extends HTMLElement {
           'Only the text is hidden. Icons, colours and actions still follow the entities.')}</small>`;
       const number = (key, label, value, min = 0, max = 64, slider = false, unit = 'px') => {
         // Light rows and tiles use different icon sizes and minimum heights by default.
-        const auto = (all || group) && (key === 'min_height' || key === 'icon_size') && style[key] == null;
+        const auto = (key === 'min_height' || ((all || group) && key === 'icon_size')) && style[key] == null;
         const current = units(style[key],value,min,max);
         const bounds = `min="${min}" max="${max}"`;
         const input = `<input type="number" ${bounds} value="${auto ? '' : current}" placeholder="Auto"

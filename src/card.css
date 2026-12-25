@@ -49,6 +49,13 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--fg);outline-off
 :host ha-card .tile[data-kind=theme] .control[data-item]>.icon[data-theme-icon]::before{content:none!important}
 .icon .image-mask,.icon.tinted img{display:none}
 .icon.tinted .image-mask{display:block;width:var(--size);height:var(--size);background:currentColor;mask-position:center;mask-size:contain;mask-repeat:no-repeat}
+/* The icon retains its configured maximum size; wide status artwork no longer
+   reserves a square of empty space. Touch targets retain the 44px floor. */
+.tile.compact-auto{--height:32px}
+.compact-auto .icon{margin-bottom:0}
+.compact-auto .icon:has(img):not(.tinted){height:auto}
+.compact-auto .icon:not(.tinted) img{height:auto;max-height:var(--size)}
+
 .labels{display:flex;min-width:0;max-width:100%;flex-direction:column;gap:var(--gap)}
 .name{font-size:var(--name);font-weight:600;color:var(--name-color,var(--fg));letter-spacing:-.18px}
 .state,.extra{font-size:var(--second);color:var(--second-color,var(--tone));font-weight:510}

@@ -72,6 +72,15 @@ const hpAutoColumns = group => group.layout === 'lights' || group.items.every(it
 const hpVerticalWidth = style => units(style.volume_vertical_width,hpVolumeDefaults.volume_vertical_width,44,160);
 
 const hpSides = ['top','right','bottom','left'];
+// Icon-only tiles with inherited automatic height need no reserved text space.
+// Explicit minimum heights, row controls, clocks and sliders keep their layout.
+function hpCompactTile(item, group, style) {
+  return group.layout!=='lights' && !['light','volume','clock'].includes(item.kind)
+    && hpNumber(style.min_height)==null && item.show_name===false && item.show_primary===false
+    && (item.show_secondary===false || !item.secondary_entity)
+    && (item.show_secondary2===false || !item.secondary2_entity);
+}
+
 function applyAppearance(box, item, s) {
   const light = item.kind === 'light', volume = item.kind === 'volume';
   const values = {
@@ -297,10 +306,16 @@ class HomePulseCard extends HTMLElement {
         const rowHeight=g.items.every(item=>item.kind==='volume') ? 1 : g.layout==='lights' ? 1.1 : 1.75;
         let size=hpShowGroup(this.cfg,g) ? .7 : 0;
         for (let i=0;i<g.items.length;i+=cols) {
-          let tallest=rowHeight;
+          let tallest=0;
           for (const item of g.items.slice(i,i+cols)) {
+            const style=hpStyle(item,this.cfg,g);
+            const effective={...item,...hpVisibility(...hpStyleOwners(this.cfg,g,item))};
+            const estimated=hpCompactTile(effective,g,style)
+              ? Math.max(44,units(style.icon_size,22,...hpIconRange)+2*units(style.padding,8,0,64)+2)
+                + units(style.margin_top,0,0,64)+units(style.margin_bottom,0,0,64)
+              : rowHeight*50;
+            tallest=Math.max(tallest,estimated/50);
             if (item.kind==='volume') {
-              const style=hpStyle(item,this.cfg,g);
               if (style.volume_orientation==='vertical') {
                 tallest=Math.max(tallest,units(style.min_height,158,32,320)/50);
               }
@@ -446,6 +461,7 @@ class HomePulseCard extends HTMLElement {
           name:box.querySelector('.name'),icon:box.querySelector('.icon'),state:box.querySelector('.state'),
           extra:box.querySelector('.extra'),group:g.title,owners};
         tile.classList.toggle('no-border',entry.item.show_border === false);
+        tile.classList.toggle('compact-auto',hpCompactTile(entry.item,g,appearance));
         if (playerGroup>=0 && entry.item.kind==='button' && entry.item.show_name==null && entry.item.show_primary===false) {
           tile.classList.add('auto-music-name');
         }

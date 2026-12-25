@@ -65,3 +65,52 @@ test('Masonry counts both vertical margins before the card is mounted',async({pa
   });
   expect(rows).toEqual([1,2,3,3,4,4]);
 });
+
+for (const hasTouch of [false,true]) {
+  test.describe(hasTouch?'Touch targets':'Desktop tiles',()=>{
+    test.use({hasTouch});
+    test('Automatic icon-only rows fit their artwork and respect explicit group gaps',async({page})=>{
+      const artwork='data:image/svg+xml;base64,'+Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="150" viewBox="0 0 300 150"><rect width="300" height="150" fill="green"/></svg>').toString('base64');
+      const hidden={show_name:false,show_primary:false,show_secondary:false,show_secondary2:false,show_title:false};
+      const items=Array.from({length:6},(_,i)=>({kind:'button',name:'Shortcut '+i,icon:'mdi:power'}));
+      const cameras=Array.from({length:6},(_,i)=>({kind:'camera',name:'Camera '+i,icon:artwork,style:{state_colors:[{state:'unknown',icon_source:artwork}]}}));
+      const groups=[
+        {...hidden,columns:6,style:{icon_size:60,padding:0,icon_gap:5,gap:0},items},
+        {...hidden,columns:6,style:{icon_size:78,padding:0,gap:0},items:cameras}
+      ];
+      const card=page.locator('homepulse-card');
+      const configure=(width,patch={})=>card.evaluate((el,{width,groups,patch})=>{
+        el.setConfig({width,group_gap:0,show_card_border:false,show_border:false,groups,...patch});
+      },{width,groups,patch});
+      const measure=()=>card.evaluate(el=>{
+        const root=el.shadowRoot, tiles=[...root.querySelectorAll('.tile')];
+        const first=tiles[0].getBoundingClientRect(), second=tiles[6].getBoundingClientRect();
+        const icons=[tiles[0],tiles[6]].map(tile=>tile.querySelector('.icon').getBoundingClientRect());
+        const surface=root.querySelector('ha-card');
+        return {height:first.height,cameraHeight:second.height,icon:icons[0].height,
+          camera:icons[1].height,cameraWidth:icons[1].width,gap:second.top-first.bottom,
+          cardRows:el.getCardSize(),actualRows:Math.ceil(surface.offsetHeight/50)};
+      });
+      for(const width of [492,320]){
+        await configure(width);
+        await expect(card.locator('.compact-auto')).toHaveCount(12);
+        await expect.poll(async()=> (await measure()).camera).toBeGreaterThan(0);
+        const result=await measure();
+        expect(result.height).toBeCloseTo(Math.max(hasTouch?44:32,result.icon+2),1);
+        expect(result.camera).toBeCloseTo(result.cameraWidth/2,1);
+        expect(result.cameraHeight).toBeCloseTo(Math.max(hasTouch?44:32,result.camera+2),1);
+        expect(result.gap).toBe(0);
+        expect(result.cardRows).toBe(result.actualRows);
+        await expect(card.locator('[data-item="0:0"]')).toHaveAccessibleName(/Shortcut 0/);
+        await configure(width,{group_gap:7});
+        expect((await measure()).gap).toBe(7);
+        await configure(width,{style:{min_height:96}});
+        await expect(card.locator('.compact-auto')).toHaveCount(0);
+        expect((await measure()).height).toBeGreaterThanOrEqual(96);
+        await configure(width,{groups:[{...groups[0],show_name:true},groups[1]]});
+        await expect(card.locator('.compact-auto')).toHaveCount(6);
+        expect((await measure()).height).toBeGreaterThanOrEqual(80);
+      }
+    });
+  });
+}
