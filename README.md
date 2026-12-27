@@ -9,7 +9,7 @@ A Home Assistant dashboard card for lights, speakers, clocks, switches and senso
 
 *A fictional greenhouse with a world clock, grow lights, sensor readings and three vertical volume sliders. See the [example configuration](demo/showcase.json).*
 
-<!-- preview-digest: 16a2d684260d6309d50dbbebf9f39a7c3e2528b908ab28d5c83e317ff3b824e8 -->
+<!-- preview-digest: d374fb8d1a6179b239dfea5a1132692bb0e9cd4e0475b34624927cc178f4549d -->
 
 ## Installation
 

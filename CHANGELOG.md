@@ -1,5 +1,9 @@
 # HomePulse
 
+## 1.15.1
+
+- Keep light dimmers following the finger through direction changes and vertical drift on touchscreens. Start scrolling outside the brightness slider. Mouse, keyboard and volume controls retain their existing behaviour.
+
 ## 1.15.0
 
 - Adjust the WakePulse alarm icon size, position and colour separately for each clock. Existing clocks keep the responsive yellow icon.

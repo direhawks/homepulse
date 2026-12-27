@@ -213,7 +213,8 @@ class HomePulseCard extends HTMLElement {
     });
     root.addEventListener('pointerup',e=>{
       // Some range inputs omit change when the thumb returns to its starting point.
-      if (this.entries.get(hpSliderKey(e.target))?.adjustment) this.adjustSlider(e.target,true);
+      const entry=this.entries.get(hpSliderKey(e.target));
+      if (entry?.adjustment && !entry.touch) this.adjustSlider(e.target,true);
       const p = this.press;
       this.press = null;
       if (!p || performance.now()-p.t<500 || p.button!==e.target.closest('button[data-item]') || this._editing) return;
@@ -265,7 +266,7 @@ class HomePulseCard extends HTMLElement {
     clearTimeout(this.clockTimer);
     for (const key of this.schedule.keys()) this.cancelTap(key);
     this.press = this.suppress = null;
-    for (const entry of this.entries.values()) if (entry.adjustment) this.syncValue(entry);
+    for (const entry of this.entries.values()) if (entry.adjustment || entry.touch) this.syncValue(entry);
   }
   watch() {
     if (!this.isConnected || !this.cfg) return;
@@ -389,7 +390,7 @@ class HomePulseCard extends HTMLElement {
     if (this._editing) this.closePopup();
     this.surface?.classList.toggle('edit',this._editing);
     for (const e of this.entries.values()) if(e.slider) {
-      if (this._editing && e.adjustment) this.syncValue(e);
+      if (this._editing && (e.adjustment || e.touch)) this.syncValue(e);
       e.slider.disabled = this._editing || !e.model.canSlide;
     }
     this.highlight(this._selected);
@@ -533,7 +534,10 @@ class HomePulseCard extends HTMLElement {
               tile.classList.toggle('with-border',entry.item.show_border === true);
               surface.style.borderRadius=px('radius')+'px';
             }
-          } else entry.transitionMs=units(appearance.transition_ms,100,0,500);
+          } else {
+            entry.transitionMs=units(appearance.transition_ms,100,0,500);
+            this.bindDimmerTouch(entry);
+          }
         }
         this.entries.set(id,entry);
         grid.append(box);
@@ -651,8 +655,8 @@ class HomePulseCard extends HTMLElement {
       e.accessibleName=e.group ? e.group+' · '+name : name;
       // Keep the local drag position until HA confirms it or the control stops being available.
       const d=e.adjustment;
-      if (!d || !m.canSlide || (d.commit && !d.busy && d.value===d.sent && d.sent===m.numeric)) this.syncValue(e);
-      else this.applyRules(e,d.value);
+      if ((!d && !e.touch) || !m.canSlide || (d?.commit && !d.busy && d.value===d.sent && d.sent===m.numeric)) this.syncValue(e);
+      else this.applyRules(e,d?.value ?? Number(e.slider.value));
       e.extra.replaceChildren(...Object.entries(m.readings).map(([source,text])=>{
         const line = document.createElement('div');
         line.textContent=text;
@@ -715,6 +719,7 @@ class HomePulseCard extends HTMLElement {
     e.slider.setAttribute('aria-valuetext',n==null ? hpMediaState(e.model.status,this.lang) : n+' %');
   }
   syncValue(e) {
+    e.touch=null;
     if (e.adjustment) {
       clearTimeout(e.adjustment.timer);
       e.adjustment=null;
@@ -727,6 +732,35 @@ class HomePulseCard extends HTMLElement {
       e.slider.value=m.numeric ?? e.slider.min;
       this.progress(e,m.numeric);
     }
+  }
+  bindDimmerTouch(entry) {
+    // Android range controls can abandon a horizontal drag after vertical drift.
+    // Track the original finger on the light rail only. Mouse and keys stay native.
+    const {slider}=entry;
+    const update=(touch,commit)=>{
+      const {left,width}=entry.touch;
+      const fraction=(touch.clientX-left-3.5)/Math.max(1,width-7);
+      slider.value=String(Math.round(1+99*Math.min(1,Math.max(0,fraction))));
+      this.adjustSlider(slider,commit);
+    };
+    slider.addEventListener('touchstart',event=>{
+      if (slider.disabled || this.preview || !event.cancelable || event.touches.length!==1) return;
+      event.preventDefault();
+      const finger=event.changedTouches[0];
+      const {left,width}=slider.getBoundingClientRect();
+      entry.touch={id:finger.identifier,left,width};
+      update(finger,false);
+    },{passive:false});
+    const follow=event=>{
+      if (!entry.touch) return;
+      const finger=Array.from(event.changedTouches).find(t=>t.identifier===entry.touch.id);
+      if (!finger) return;
+      if (event.type==='touchcancel') return this.syncValue(entry);
+      const end=event.type==='touchend';
+      update(finger,end);
+      if (end) entry.touch=null;
+    };
+    for (const type of ['touchmove','touchend','touchcancel']) slider.addEventListener(type,follow,{passive:true});
   }
   adjustSlider(slider,commit) {
     const e=this.entries.get(hpSliderKey(slider));
