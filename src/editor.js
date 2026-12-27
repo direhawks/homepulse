@@ -763,6 +763,7 @@ class HomePulseEditor extends HTMLElement {
           ${check('show_seconds',t('Vis sekunder','Show seconds'))}
           ${check('show_date',t('Vis dato','Show date'))}
         </div>
+        ${check('show_alarm',t('Vis ikon ved aktiv WakePulse-alarm','Show active WakePulse alarm icon'))}
         <h3>${t('Ekstra lokationer','Extra locations')} · ${locations.length}/3</h3>
         ${locations.map((location,i)=>`<div class="two clock-location">
           ${zone(`clock.locations.${i}.time_zone`,t('Tidszone ','Time zone ')+(i+1),location?.time_zone,'Australia/Sydney')}

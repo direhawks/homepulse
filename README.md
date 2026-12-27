@@ -1,6 +1,7 @@
 # HomePulse
 
 Choose **Open WakePulse** in Tap actions to open the installed WakePulse integration on this screen. Existing /wakepulse shortcuts still work.
+With WakePulse 1.1+, the yellow alarm icon follows `binary_sensor.wakepulse_alarm`. Turn it off under Clock → Show active WakePulse alarm icon.
 
 A Home Assistant dashboard card for lights, speakers, clocks, switches and sensors. Drag a slider to dim the lights or adjust the volume as you move.
 
@@ -8,7 +9,7 @@ A Home Assistant dashboard card for lights, speakers, clocks, switches and senso
 
 *A fictional greenhouse with a world clock, grow lights, sensor readings and three vertical volume sliders. See the [example configuration](demo/showcase.json).*
 
-<!-- preview-digest: c0f70eb69ca81d1f909cf80d9fdb7e1c5d16ce9a375e36b4303f17aededcfd17 -->
+<!-- preview-digest: 8af001eacd0b65b251dd596598c068774c4efd78e3d7acc75fa974b465ba5e85 -->
 
 ## Installation
 

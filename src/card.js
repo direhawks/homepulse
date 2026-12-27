@@ -285,6 +285,7 @@ class HomePulseCard extends HTMLElement {
     const now=Date.now();
     let interval=60000;
     for (const clock of this.clocks) {
+      clock.indicate(this._hass?.states);
       clock.update(now,this._hass?.config?.time_zone);
       interval=Math.min(interval,clock.interval);
     }
@@ -364,6 +365,8 @@ class HomePulseCard extends HTMLElement {
     }
     const reconnect=!this._hass || this._hass.user?.id!==value?.user?.id || this._hass.connection!==value?.connection;
     this._hass = value;
+    if(prev?.['binary_sensor.wakepulse_alarm']!==value?.states?.['binary_sensor.wakepulse_alarm'])
+      for(const clock of this.clocks||[])clock.indicate(value?.states);
     if (this.player) this.player.hass=value;
     if(reconnect)this.connectThemes();
     if (!this.cfg) return;
