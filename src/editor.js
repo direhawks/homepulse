@@ -748,7 +748,7 @@ class HomePulseEditor extends HTMLElement {
       };
       const colors = this.clockColors;
       const color = (key,label) => `<div class="property">
-        ${field('clock.'+key,label,hpValidColor(clock[key]) ? clock[key] : colors[key],'type="color"')}
+        ${field('clock.'+key,label,hpValidColor(clock[key]) ? clock[key] : (key==='alarm_color'?'#ffda75':colors[key]),'type="color"')}
         ${restore(key,label+' · '+t('Farve','Colour'))}</div>`;
       const time = t('Klokkeslæt','Time'), date = t('Dato','Date'), places = t('Lokationer','Locations');
       return `${zone('clock.time_zone',t('Primær tidszone','Primary time zone'),clock.time_zone,
@@ -764,6 +764,12 @@ class HomePulseEditor extends HTMLElement {
           ${check('show_date',t('Vis dato','Show date'))}
         </div>
         ${check('show_alarm',t('Vis ikon ved aktiv WakePulse-alarm','Show active WakePulse alarm icon'))}
+        <div class="two">
+          ${select('clock.alarm_side',t('Ikonplacering','Icon position'),{left:t('Venstre','Left'),right:t('Højre','Right')},clock.alarm_side)}
+          ${select('clock.alarm_align',t('Lodret placering','Vertical alignment'),{top:t('Øverst','Top'),center:t('Midt','Centre'),bottom:t('Nederst','Bottom')},clock.alarm_align)}
+        </div>
+        ${size('alarm_size',t('Alarmikon','Alarm icon'),10,48)}
+        ${color('alarm_color',t('Ikonfarve','Icon colour'))}
         <h3>${t('Ekstra lokationer','Extra locations')} · ${locations.length}/3</h3>
         ${locations.map((location,i)=>`<div class="two clock-location">
           ${zone(`clock.locations.${i}.time_zone`,t('Tidszone ','Time zone ')+(i+1),location?.time_zone,'Australia/Sydney')}

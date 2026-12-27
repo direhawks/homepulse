@@ -69,6 +69,14 @@ function hpClockView({item,button},language) {
     alarm.className='wake-icon';
     alarm.setAttribute('aria-label',language==='da'?'Alarm aktiv':'Alarm active');
     alarm.setAttribute('role','img');
+    if(options.alarm_side==='left') alarm.classList.add('wake-left');
+    if(options.alarm_align==='top'||options.alarm_align==='bottom') alarm.classList.add('wake-'+options.alarm_align);
+    if(hpValidColor(options.alarm_color)) alarm.style.color=options.alarm_color;
+    if(item.clock?.alarm_size!=null) {
+      const px=units(options.alarm_size,22,10,48);
+      face.style.setProperty('--wake-size','min('+px+'px,12cqi,1em)');
+      face.classList.add('wake-sized');
+    }
     face.append(alarm);
   }
   const locations=[];

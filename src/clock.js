@@ -1,9 +1,9 @@
 const hpClockDefaults = {
   time_zone:'', font:'sans', format:'24h', locale:'auto', show_seconds:true, show_date:true,
-  time_size:64, date_size:22, location_size:18
+  time_size:64, date_size:22, location_size:18, alarm_size:22, alarm_side:'right', alarm_align:'center'
 };
 
-const hpClockStyleKeys=['font','time_size','date_size','location_size','time_color','date_color','location_color'];
+const hpClockStyleKeys=['font','time_size','date_size','location_size','time_color','date_color','location_color','alarm_size','alarm_side','alarm_align','alarm_color'];
 
 function hpClockFormat(zone,locale,options) {
   // Only an absent primary time zone should use the browser's own time.

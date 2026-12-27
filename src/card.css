@@ -206,5 +206,9 @@ ha-card.with-player{border:0;box-shadow:none;border-radius:0;overflow:visible}
 .duo .name,.duo .state,.duo .extra{overflow-wrap:anywhere}
 
 .wake-anchor{position:relative}
-.wake-icon{position:absolute;left:calc(100% + 1.6cqi);top:50%;transform:translateY(-50%);--mdc-icon-size:min(5cqi,22px);color:#ffda75;pointer-events:none;line-height:1}
+.wake-icon{position:absolute;left:calc(100% + 1.6cqi);top:50%;transform:translateY(-50%);--mdc-icon-size:var(--wake-size,min(5cqi,22px));width:var(--mdc-icon-size);height:var(--mdc-icon-size);color:#ffda75;pointer-events:none;line-height:1}
 .clock-face.wake-anchor{font-size:min(var(--time-size),calc(var(--fit)*.84))}
+.wake-icon.wake-left{left:auto;right:calc(100% + 1.6cqi)}
+.wake-icon.wake-top{top:0;transform:none}
+.wake-icon.wake-bottom{top:auto;bottom:0;transform:none}
+.clock-face.wake-anchor.wake-sized{font-size:min(var(--time-size),calc(var(--fit)*.70))}

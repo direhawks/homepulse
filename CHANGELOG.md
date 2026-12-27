@@ -1,5 +1,9 @@
 # HomePulse
 
+## 1.15.0
+
+- Adjust the WakePulse alarm icon size, position and colour separately for each clock. Existing clocks keep the responsive yellow icon.
+
 ## 1.14.0
 
 - Show a small yellow alarm icon to the right of each clock while WakePulse has an active alarm. Disable it per clock.
