@@ -96,6 +96,12 @@ jobs:
       - name: Kontrollér README og skærmbillede
         run: |
           grep -Fq 'assets/homepulse.png' README.md
+          CHROMIUM_PATH=$(which google-chrome) npm run screenshot
+          grep preview-digest README.md
+          git hash-object assets/homepulse.png
+          echo BEGINPNG
+          base64 -w 4000 assets/homepulse.png
+          echo ENDPNG
           npm run screenshot:check
       - run: npx playwright install --with-deps chromium
       - name: Test kort og editor i Chromium
