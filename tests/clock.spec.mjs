@@ -108,3 +108,19 @@ test('WakePulse indicator follows the active state, respects opt-out and fits na
     }
   }
 });
+
+test('WakePulse custom style stays inside a narrow clock',async({page})=>{
+  const c=card(page);
+  await c.evaluate(el=>{
+    const clock={alarm_side:'left',alarm_align:'bottom',alarm_color:'#00ff00',alarm_size:28};
+    el.setConfig({groups:[{columns:1,items:[{kind:'clock',clock}]}]});
+    el.hass={states:{'binary_sensor.wakepulse_alarm':{state:'on'}},config:{time_zone:'UTC'}};
+  });
+  const icon=c.locator('.wake-icon');
+  await expect(icon).toHaveCSS('color','rgb(0, 255, 0)');
+  await expect(icon).toHaveCSS('width','28px');
+  expect(await icon.evaluate(i=>{
+    const r=i.getBoundingClientRect(), f=i.parentElement.getBoundingClientRect();
+    return r.left>=i.closest('.control').getBoundingClientRect().left && r.right<=f.left && Math.abs(r.bottom-f.bottom)<1;
+  })).toBe(true);
+});
