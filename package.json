@@ -13,7 +13,7 @@
   },
   "devDependencies": {
     "@mdi/js": "7.4.47",
-    "@playwright/test": "1.62.1",
+    "@playwright/test": "1.66.1",
     "esbuild": "0.28.2",
     "yaml": "2.9.1"
   }
