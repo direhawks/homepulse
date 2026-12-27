@@ -342,3 +342,17 @@ test('Internal navigation notifies the HA router. A simulator can cancel without
     await assert.rejects(run({...action, navigation_path:invalid}), /Invalid action/);
   }
 });
+
+test('WakePulse opens on this clock without changing route or hold action', async () => {
+  const {executeAction}=load();
+  const clock={kind:'clock',tap_action:{action:'wakepulse_menu'},hold_action:{action:'perform-action',perform_action:'script.demo'}};
+  const host=new EventTarget();
+  host.lang='da';
+  const tap=getAction(clock,'tap_action');
+  await assert.rejects(executeAction({},host,tap,clock),/Installér WakePulse/);
+  let path;
+  host.addEventListener('hp-navigate',e=>{path=e.detail.path;e.preventDefault()});
+  await executeAction({},host,tap,clock);
+  assert.equal(path,'/wakepulse');
+  assert.equal(getAction(clock,'hold_action').perform_action,'script.demo');
+});

@@ -499,6 +499,11 @@ async function executeAction(hass, host, action, item) {
     if (!window.confirm(prompt)) return;
   }
   switch (action.action) {
+    case 'wakepulse_menu':
+      if (fire('hp-navigate', {path:'/wakepulse'})) {
+        throw new Error(da ? 'Installér WakePulse og genindlæs siden.' : 'Install WakePulse and reload the page.');
+      }
+      return;
     case 'themepulse_menu':
     case 'themepulse_calibrate': {
       // Resolve lazily so either HACS resource can load first. Use the actual

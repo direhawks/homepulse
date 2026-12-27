@@ -1,5 +1,9 @@
 # HomePulse
 
+## 1.13.0
+
+- Add Open WakePulse to the action picker. Existing navigation paths and hold actions still work.
+
 ## 1.12.0
 
 - Add Compact DUO groups with the icon beside the name and status, automatic or fixed columns, and compact button height.

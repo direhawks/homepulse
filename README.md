@@ -1,5 +1,7 @@
 # HomePulse
 
+Choose **Open WakePulse** in Tap actions to open the installed WakePulse integration on this screen. Existing /wakepulse shortcuts still work.
+
 A Home Assistant dashboard card for lights, speakers, clocks, switches and sensors. Drag a slider to dim the lights or adjust the volume as you move.
 
 <img src="assets/homepulse.png" width="916" alt="HomePulse greenhouse dashboard and the group tree with copied controls ready to paste">

@@ -935,6 +935,7 @@ class HomePulseEditor extends HTMLElement {
         'more-info':t('Vis oplysninger','More info'), toggle:t('Skift tilstand','Toggle'),
         'perform-action':t('Kør handling','Perform action'), navigate:t('Åbn side','Navigate'),
         popup:t('Åbn i popup','Open in popup'),
+        wakepulse_menu:t('Åbn WakePulse','Open WakePulse'),
         themepulse_menu:t('Åbn ThemePulse','Open ThemePulse'),
         themepulse_calibrate:t('Kalibrér dashboard','Calibrate dashboard'), none:t('Ingen handling','No action')
       };
