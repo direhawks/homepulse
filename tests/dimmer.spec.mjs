@@ -142,3 +142,26 @@ test('A pending brightness update cannot reactivate a light or outlive a cancell
     if(reason==='preview') await page.locator('homepulse-card').evaluate(card=>{card.preview=false;});
   }
 });
+
+test('Tablet dimming follows reversals even when the finger leaves the rail vertically',async({page})=>{
+  await page.goto(demo);
+  const input=slider(page);
+  await input.scrollIntoViewIfNeeded();
+  const {x,y,width,height}=await input.boundingBox();
+  const client=await page.context().newCDPSession(page);
+  await client.send('Emulation.setTouchEmulationEnabled',{enabled:true});
+  await page.locator('homepulse-card').evaluate(el=>{
+    window.sent=[];
+    el.hass={...el.hass,callService:async(_,action,data)=>window.sent.push(data.brightness_pct)};
+  });
+  const drag=(type,pct,dy)=>client.send('Input.dispatchTouchEvent',{type,touchPoints:pct==null?[]:[
+    {x:x+3.5+(width-7)*(pct-1)/99,y:y+height/2+dy}
+  ]});
+  await drag('touchStart',30,0);
+  for(const [pct,dy] of [[32,26],[80,34],[20,-25],[72,10],[35,0]]){
+    await drag('touchMove',pct,dy);
+    await expect.poll(async()=>Math.abs(Number(await input.inputValue())-pct)).toBeLessThanOrEqual(1);
+  }
+  await drag('touchEnd');
+  expect((await calls(page)).at(-1)).toBe(Number(await input.inputValue()));
+});

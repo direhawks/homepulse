@@ -212,3 +212,4 @@ ha-card.with-player{border:0;box-shadow:none;border-radius:0;overflow:visible}
 .wake-icon.wake-top{top:0;transform:none}
 .wake-icon.wake-bottom{top:auto;bottom:0;transform:none}
 .clock-face.wake-anchor.wake-sized{font-size:min(var(--time-size),calc(var(--fit)*.70))}
+.slider[data-light]:enabled{touch-action:none}
