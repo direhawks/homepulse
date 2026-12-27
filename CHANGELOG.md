@@ -1,5 +1,9 @@
 # HomePulse
 
+## 1.14.0
+
+- Show a small yellow alarm icon to the right of each clock while WakePulse has an active alarm. Disable it per clock.
+
 ## 1.13.0
 
 - Add Open WakePulse to the action picker. Existing navigation paths and hold actions still work.

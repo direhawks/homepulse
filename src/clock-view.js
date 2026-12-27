@@ -54,10 +54,27 @@ function hpClockView({item,button},language) {
   time.setAttribute('aria-live','off');
   face.append(time);
   const date=line('clock-date');
+  let alarm;
+  function indicate(states){
+    const show=options.show_alarm!==false && states?.['binary_sensor.wakepulse_alarm']?.state==='on';
+    if(show===!!alarm)return;
+    face.classList.toggle('wake-anchor',show);
+    if(!show){
+      alarm.remove();
+      alarm=null;
+      return;
+    }
+    alarm=document.createElement('ha-icon');
+    alarm.icon='mdi:alarm';
+    alarm.className='wake-icon';
+    alarm.setAttribute('aria-label',language==='da'?'Alarm aktiv':'Alarm active');
+    alarm.setAttribute('role','img');
+    face.append(alarm);
+  }
   const locations=[];
   const interval=options.show_seconds===false?60000:1000;
   let zone,read,previous,draw;
-  return {interval,update(now,haZone) {
+  return {interval,indicate,update(now,haZone) {
     const tick=Math.floor(now/interval);
     if (!read || zone!==haZone) {
       zone=haZone;
@@ -73,7 +90,7 @@ function hpClockView({item,button},language) {
         draw ??= hpDigitalFace(face,value.time);
         draw(value.time);
       } else if (draw) {
-        face.lastChild.remove();
+        face.querySelector('.clock-digital')?.remove();
         draw=null;
       }
     }

@@ -90,3 +90,21 @@ test('Masonry allows for clock faces and their extra rows before measuring the c
   expect(heights[0]).toBeLessThan(heights[1]);
   expect(heights[1]).toBeLessThan(heights[2]);
 });
+
+test('WakePulse indicator follows the active state, respects opt-out and fits narrow clocks',async({page})=>{
+  const c=card(page);
+  await c.evaluate(el=>{
+    el.setConfig({language:'da',groups:[{columns:1,items:[{kind:'clock'},{kind:'clock',clock:{show_alarm:false}}]}]});
+    el.hass={states:{},config:{time_zone:'UTC'}};
+  });
+  const icons=c.locator('.wake-icon');
+  await expect(icons).toHaveCount(0);
+  for(const state of ['on','off','on','unavailable']){
+    await c.evaluate((el,state)=>{el.hass={...el.hass,states:{'binary_sensor.wakepulse_alarm':{state}}}},state);
+    await expect(icons).toHaveCount(state==='on'?1:0);
+    if(state==='on'){
+      await expect(icons).toHaveJSProperty('icon','mdi:alarm');
+      expect(await icons.evaluate(i=>i.getBoundingClientRect().right<=i.closest('.control').getBoundingClientRect().right+1)).toBe(true);
+    }
+  }
+});
