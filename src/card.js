@@ -69,7 +69,7 @@ function hpFixedColumns(group) {
   return Number.isSafeInteger(count) && count > 0 ? count : null;
 }
 
-const hpAutoColumns = group => group.layout === 'lights' || group.items.every(item=>item.kind==='volume' || item.kind==='clock') ? 1 : group.layout==='duo' ? 2 : 4;
+const hpAutoColumns = group => group.layout === 'lights' || group.items.every(item=>item.kind==='volume' || item.kind==='clock') ? 1 : group.layout==='trio' ? 3 : group.layout==='duo' ? 2 : 4;
 
 const hpVerticalWidth = style => units(style.volume_vertical_width,hpVolumeDefaults.volume_vertical_width,44,160);
 
@@ -82,7 +82,7 @@ function hpDuoDividers(grid,cols) {
 }
 
 function hpCompactTile(item, group, style) {
-  return group.layout!=='lights' && group.layout!=='duo' && !['light','volume','clock'].includes(item.kind)
+  return group.layout!=='lights' && !['duo','trio'].includes(group.layout) && !['light','volume','clock'].includes(item.kind)
     && hpNumber(style.min_height)==null && item.show_name===false && item.show_primary===false
     && (item.show_secondary===false || !item.secondary_entity)
     && (item.show_secondary2===false || !item.secondary2_entity);
@@ -448,7 +448,7 @@ class HomePulseCard extends HTMLElement {
       const g = config.groups[gi];
       const section = document.createElement('section');
       if (g.half) section.classList.add('half');
-      const rows = g.layout==='lights', duo = g.layout==='duo';
+      const rows = g.layout==='lights', duo = ['duo','trio'].includes(g.layout);
       const show = hpShowGroup(config,g);
       if (!show) this.closed.delete(gi);
       const open = !this.closed.has(gi);
@@ -476,7 +476,7 @@ class HomePulseCard extends HTMLElement {
         const box = document.createElement('div');
         const compact=duo && !light && !volume && !clock;
         box.className=compact?'box duo-box':'box';
-        box.innerHTML = `<div class="tile ${compact?'duo':(rows && !clock) || volume || (duo && light)?'row':''}">
+        box.innerHTML = `<div class="tile ${compact?(g.layout==='trio'?'duo trio':'duo'):(rows && !clock) || volume || (duo && light)?'row':''}">
           <button type="button" data-item="${id}" class="control">
             ${clock?'':`<span class="icon" aria-hidden="true"></span>
             <span class="labels"><span class="name"></span><span class="state"></span><span class="extra"></span></span>`}
@@ -549,7 +549,7 @@ class HomePulseCard extends HTMLElement {
         // for actual items, reserving any unused space at the end of a short row.
         grid.parentElement.style.setProperty('--cols',fixed);
         if (fixed > g.items.length) grid.style.setProperty('--tracks',g.items.length);
-      } else grid.dataset.minimum=duo?Math.max(minimum,125):minimum;
+      } else grid.dataset.minimum=duo && g.layout!=='trio'?Math.max(minimum,125):minimum;
       if (duo) hpDuoDividers(grid,cols);
       return section;
     };
@@ -659,7 +659,13 @@ class HomePulseCard extends HTMLElement {
       else this.applyRules(e,d?.value ?? Number(e.slider.value));
       e.extra.replaceChildren(...Object.entries(m.readings).map(([source,text])=>{
         const line = document.createElement('div');
-        line.textContent=text;
+        const speed=source==='secondary' && e.button.closest('.trio') && String(text).match(/^(.+?)\s*(Mbit\/s|Mbps)$/i);
+        if (speed) {
+          const unit=document.createElement('span');
+          unit.className='unit';
+          unit.textContent=speed[2];
+          line.append(speed[1],unit);
+        } else line.textContent=text;
         line.style.color=e.readingColors[source] || '';
         return line;
       }));

@@ -17,6 +17,10 @@ Add `direhawks/homepulse` to HACS as a custom Dashboard repository, install Home
 
 Add **HomePulse** in the dashboard editor. Leave width and height on Auto to fit the Masonry column or set a width in pixels or percent, e.g. `width: "75%"`. The editor supports English and Danish.
 
+## Compact TRIO
+
+Choose **Compact TRIO** (`layout: trio`) for three status buttons. The icon sits beside the name and status. Readings use the full width below. Auto fits up to three columns. Set `columns: 3` to keep three on narrow screens. The DUO spacing and alignment options below also apply.
+
 ## Compact DUO
 
 Choose **Layout and spacing → Compact DUO** for a group of status buttons. The icon is placed beside the name and status, centred as one block inside each box. The group's **Shape, spacing and margins** settings control horizontal and vertical alignment and optional maximum box width; individual buttons can override them. Use the group layout settings to choose a shared background, divider and gap. The existing per-state icon and colour rules work as before. Lights, volume and clocks keep their specialized controls.

@@ -23,6 +23,7 @@ const marker=/<!-- preview-digest: (?:pending|[0-9a-f]{64}) -->/;
 assert.match(readme,marker);
 assert.ok(readme.includes('src="'+png+'"'));
 if(process.argv.includes('--check')){
+  console.log("Preview digest",digest());
   assert.ok(readme.includes('<!-- preview-digest: '+digest()+' -->'),'Refresh the card preview with npm run screenshot.');
   console.log('README preview matches this demo and the saved image.');
 } else {
