@@ -9,13 +9,17 @@ A Home Assistant dashboard card for lights, speakers, clocks, switches and senso
 
 *A fictional greenhouse with a world clock, grow lights, sensor readings and three vertical volume sliders. See the [example configuration](demo/showcase.json).*
 
-<!-- preview-digest: d374fb8d1a6179b239dfea5a1132692bb0e9cd4e0475b34624927cc178f4549d -->
+<!-- preview-digest: 7316c2793eaca79fdfc011abda6cf94df3f4ed652a3149f8c6d78dd9fec83729 -->
 
 ## Installation
 
 Add `direhawks/homepulse` to HACS as a custom Dashboard repository, install HomePulse and refresh Home Assistant. For manual installation, copy [homepulse-card.js](https://github.com/direhawks/homepulse/releases/latest/download/homepulse-card.js) to `/config/www/` and register `/local/homepulse-card.js` as a JavaScript module.
 
 Add **HomePulse** in the dashboard editor. Leave width and height on Auto to fit the Masonry column or set a width in pixels or percent, e.g. `width: "75%"`. The editor supports English and Danish.
+
+## Compact TRIO
+
+Choose **Compact TRIO** (`layout: trio`) for three status buttons. The icon sits beside the name and status. Readings use the full width below. Auto fits up to three columns. Set `columns: 3` to keep three on narrow screens. The DUO spacing and alignment options below also apply.
 
 ## Compact DUO
 

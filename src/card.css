@@ -213,3 +213,15 @@ ha-card.with-player{border:0;box-shadow:none;border-radius:0;overflow:visible}
 .wake-icon.wake-bottom{top:auto;bottom:0;transform:none}
 .clock-face.wake-anchor.wake-sized{font-size:min(var(--time-size),calc(var(--fit)*.70))}
 .slider[data-light]:enabled{touch-action:none}
+
+/* TRIO keeps both readings inside the original action target. */
+.trio .control{display:grid;grid-template-columns:auto minmax(0,max-content);column-gap:min(var(--icon-gap),4cqi);row-gap:var(--gap)}
+.trio .labels:not([hidden]){display:contents}
+.trio .icon{grid-column:1;grid-row:1/span 2}
+.trio .control:has(.labels:not([hidden])) .icon{--size:min(var(--icon),26cqi)}
+.trio .name,.trio .state{grid-column:2;font-size:min(var(--second),10cqi)}
+.trio .name{font-size:min(var(--name),11cqi)}
+.trio .extra{grid-column:1/-1;grid-row:3;text-align:center;border-top:1px solid var(--line);margin-top:2px;padding-top:4px;font-size:min(var(--second),8cqi)}
+.trio .extra>div:first-child{font-weight:650;color:var(--name-color,var(--fg));font-size:min(calc(var(--second) + 2px),9cqi)}
+.trio .extra>div+div{margin-top:var(--gap)}
+.trio .unit{display:block;font-size:.8em;font-weight:400;color:var(--second-color,var(--dim))}

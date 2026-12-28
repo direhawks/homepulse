@@ -1,5 +1,9 @@
 # HomePulse
 
+## 1.16.0
+
+- Add Compact TRIO with three responsive columns, a separate row for readings and shared DUO appearance controls.
+
 ## 1.15.1
 
 - Keep light dimmers following the finger through direction changes and vertical drift on touchscreens. Start scrolling outside the brightness slider. Mouse, keyboard and volume controls retain their existing behaviour.

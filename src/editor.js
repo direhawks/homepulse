@@ -598,7 +598,7 @@ class HomePulseEditor extends HTMLElement {
     };
 
     const groupLayout = () => `<div class="two">
-          ${select('group.layout', t('Visning', 'Layout'), {tiles:t('Knapper','Tiles'), lights:t('Lysrækker','Light rows'), duo:t('DUO kompakt','Compact DUO')}, g.layout || 'tiles')}
+          ${select('group.layout', t('Visning', 'Layout'), {tiles:t('Knapper','Tiles'), lights:t('Lysrækker','Light rows'), duo:t('DUO kompakt','Compact DUO'), trio:t('TRIO kompakt','Compact TRIO')}, g.layout || 'tiles')}
           <div class="gap-field">
             ${field('group.columns', t('Kolonner', 'Columns'), hpFixedColumns(g), 'type="number" min="1" step="1" placeholder="Auto"')}
             ${button('clear-group.columns','Auto',hpFixedColumns(g)==null)}
@@ -606,7 +606,7 @@ class HomePulseEditor extends HTMLElement {
         </div>
         <small>${t('Angiv et fast antal kolonner, eller vælg Auto for at tilpasse antallet til bredden.',
           'Enter a fixed column count or choose Auto to fit the available width.')}</small>
-        ${g.layout==='duo' ? `
+        ${['duo','trio'].includes(g.layout) ? `
           <label class="check"><input name="group.duo_shared" type="checkbox" ${g.duo_shared===true?'checked':''}>${t('Fælles baggrund','Shared background')}</label>
           <label class="check"><input name="group.duo_divider" type="checkbox" ${g.duo_divider===true?'checked':''}>${t('Skillelinje mellem knapper','Divider between buttons')}</label>
           ${field('group.duo_gap',t('Afstand mellem kasser i px','Space between boxes in px'),g.duo_gap ?? 4,'type="number" min="0" max="64"')}
@@ -804,7 +804,7 @@ class HomePulseEditor extends HTMLElement {
       const theme = !all && !group && item?.kind==='theme';
       const volume = !all && !group && item?.kind === 'volume';
       const style = this.effectiveStyle;
-      const duo = !all && g.layout==='duo' && (group || !['light','volume','clock'].includes(item.kind));
+      const duo = !all && ['duo','trio'].includes(g.layout) && (group || !['light','volume','clock'].includes(item.kind));
       if (key === 'visibility') return `
         ${showInfo('show_name',t('Vis knapnavn','Show button name'))}
         ${showInfo('show_primary',t('Vis primær status','Show primary status'))}
@@ -917,7 +917,7 @@ class HomePulseEditor extends HTMLElement {
         ${select('style.'+key,label,{start:vertical?t('Top','Top'):t('Venstre','Left'),center:t('Midt','Centre'),end:vertical?t('Bund','Bottom'):t('Højre','Right')},style[key] || 'center')}
         ${reset(key,label)}</div>`;
       return `${all ? cardMargins() : ''}
-        ${duo?`<h3>DUO</h3>
+        ${duo?`<h3>${g.layout==='trio'?'TRIO':'DUO'}</h3>
           ${alignment('duo_align',t('Vandret placering','Horizontal alignment'))}
           ${alignment('duo_vertical_align',t('Lodret placering','Vertical alignment'),true)}
           ${number('duo_width',t('Maks. kassebredde i px','Max box width in px'),180,40,4096,true)}
