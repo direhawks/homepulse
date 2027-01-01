@@ -197,9 +197,12 @@ test('AffaldDK icons work in inherited rules without allowing other HA routes',(
 
 test('Only www file paths map to HA local URLs, including subfolders and animated images',()=>{
   for (const root of ['/config/www/','config/www/','/www/','www/','/local/']) {
-    for (const file of ['fan.gif','power.png','sensor.jpg','lamp.svg','small/a b.webp']) {
-      assert.equal(api.hpLocalIconPath(root+'icons/'+file),'/local/icons/'+file.replace(' ','%20'));
+    for (const file of ['fan.gif','power.png','sensor.jpg','lamp.svg']) {
+      assert.equal(api.hpLocalIconPath(root+'icons/'+file),'/local/icons/'+file);
     }
+    assert.equal(api.hpLocalIconPath(root+'icons/small/a b.webp'),'/local/icons/small/a%20b.webp');
+    assert.equal(api.hpLocalIconPath(root+'icons/living room/a  b c.webp'),
+      '/local/icons/living%20room/a%20%20b%20c.webp');
     for (const file of ['','../settings','icons/./lamp.png','icons/%2E./lamp.png',
       'icons/..%2flamp.svg','icons\\lamp.gif','icons/"lamp.png']) {
       assert.equal(api.hpLocalIconPath(root+file),null,root+file);
